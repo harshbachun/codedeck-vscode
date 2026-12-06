@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Tablet preview (Galaxy Tab A9+)</title>
+  </head>
+  <body>
+    <div class="tp-bar">
+      <b>Galaxy Tab A9+</b>
+      <span class="tp-size" id="tp-size" aria-live="polite"></span>
+      <a class="tp-link" href="../" target="_top">Open the app without the frame</a>
+    </div>
+    <main class="tp-stage" id="tp-stage">
+      <div class="tp-device" id="tp-device">
+        <div class="tp-screen" id="tp-screen">
+          <div class="tp-status" aria-hidden="true"><span id="tp-clock">12:00</span><span class="tp-icons">&#9679; Wi-Fi &#9646;&#9646;&#9646; 80%</span></div>
+          <iframe id="tp-app" title="Tablet Companion as the tablet shows it" src="../"></iframe>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="./src/tablet.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "tablet-sim",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "sim"],
+      "port": 47710
+    },
+    {
+      "name": "tablet-sim-alt",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "studio"],
+      "env": { "SIM_PORT": "47712", "SIM_PREVIEW_PORT": "47713" },
+      "port": 47713,
+      "autoPort": false
+    },
+    {
+      "name": "design-studio",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "studio"],
+      "env": { "SIM_PORT": "47730" },
+      "port": 47730,
+      "autoPort": false
+    }
+  ]
+}

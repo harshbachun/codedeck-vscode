@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<!-- QR scanner for pairing. Served by the app itself from http://localhost:47699/ (never the network);
+     jsQR (Apache-2.0, cozmo/jsQR) decodes camera frames. The result goes back through TabletScan.onResult. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob: mediastream:">
+<style>
+  html, body { margin: 0; height: 100%; background: #10151C; color: #E8EEF5; font: 18px system-ui, sans-serif; overflow: hidden; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .frame { position: absolute; left: 50%; top: 50%; width: min(60vw, 60vh); height: min(60vw, 60vh); transform: translate(-50%, -50%);
+    border: 4px solid #4FC3F7; border-radius: 16px; box-shadow: 0 0 0 100vmax rgba(16, 21, 28, .55); }
+  .bar { position: absolute; left: 0; right: 0; padding: 18px 24px; text-align: center; }
+  .top { top: 0; } .bottom { bottom: 0; }
+  button { font: inherit; min-height: 56px; min-width: 160px; border: 0; border-radius: 8px; background: #1A222D; color: #E8EEF5; }
+  #msg { margin: 0; }
+</style>
+</head>
+<body>
+<video id="v" playsinline muted></video>
+<div class="frame"></div>
+<div class="bar top"><p id="msg">Point the camera at the QR code in VS Code.</p></div>
+<div class="bar bottom"><button id="cancel">Cancel</button></div>
+<canvas id="c" hidden></canvas>
+<script src="jsQR.js"></script>
+<script>
+  const video = document.getElementById('v');
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const msg = document.getElementById('msg');
+  let stream = null;
+  let done = false;
+  function stop() { done = true; if (stream) stream.getTracks().forEach((t) => t.stop()); }
+  document.getElementById('cancel').onclick = () => { stop(); TabletScan.onCancel(); };
+  function tick() {
+    if (done) return;
+    if (video.readyState >= 2 && video.videoWidth > 0) {
+      const scale = Math.min(1, 720 / Math.max(video.videoWidth, video.videoHeight));
+      const w = Math.round(video.videoWidth * scale), h = Math.round(video.videoHeight * scale);
+      canvas.width = w; canvas.height = h;
+      ctx.drawImage(video, 0, 0, w, h);
+      const found = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'attemptBoth' });
+      if (found && found.data) { stop(); msg.textContent = 'Found it. Connecting...'; TabletScan.onResult(found.data); return; }
+    }
+    setTimeout(tick, 120);
+  }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+    .then((s) => { stream = s; video.srcObject = s; return video.play(); })
+    .then(tick)
+    .catch((e) => { msg.textContent = 'The camera could not start: ' + (e && e.name ? e.name : e); TabletScan.onError(String(e && e.name ? e.name : e)); });
+</script>
+</body>
+</html>

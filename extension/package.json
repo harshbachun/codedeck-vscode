@@ -1,0 +1,99 @@
+{
+  "name": "tablet-companion",
+  "displayName": "Tablet Companion",
+  "description": "Touch dashboard for structured Python editing from a tablet on your own network.",
+  "publisher": "local-dev",
+  "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Running Python is disabled in untrusted workspaces."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "tabletCompanion.start",
+        "title": "Start",
+        "category": "Tablet Companion"
+      },
+      {
+        "command": "tabletCompanion.stop",
+        "title": "Stop",
+        "category": "Tablet Companion"
+      },
+      {
+        "command": "tabletCompanion.pair",
+        "title": "Show Pairing Code",
+        "category": "Tablet Companion"
+      },
+      {
+        "command": "tabletCompanion.pairQr",
+        "title": "Show Pairing QR Code",
+        "category": "Tablet Companion"
+      },
+      {
+        "command": "tabletCompanion.revoke",
+        "title": "Revoke All Devices",
+        "category": "Tablet Companion"
+      },
+      {
+        "command": "tabletCompanion.showMenu",
+        "title": "Show Menu",
+        "category": "Tablet Companion"
+      }
+    ],
+    "configuration": {
+      "title": "Tablet Companion",
+      "properties": {
+        "tabletCompanion.port": {
+          "type": "integer",
+          "default": 47615,
+          "minimum": 1024,
+          "maximum": 65535,
+          "description": "TCP port for the companion server."
+        },
+        "tabletCompanion.allowLan": {
+          "type": "boolean",
+          "default": true,
+          "description": "Listen on private LAN addresses as well as loopback so a tablet can connect. When off, only this computer can connect."
+        },
+        "tabletCompanion.autoStart": {
+          "type": "boolean",
+          "default": false,
+          "description": "Start the companion server automatically when VS Code starts."
+        },
+        "tabletCompanion.idleStopMinutes": {
+          "type": "number",
+          "default": 30,
+          "minimum": 0,
+          "description": "Stop the server after this many minutes without a connected tablet. 0 disables."
+        },
+        "tabletCompanion.dev.exposePairingCode": {
+          "type": "boolean",
+          "default": false,
+          "description": "Development and automated testing only: write the current pairing code to .tablet-companion/pairing-code.txt in the first workspace folder."
+        }
+      }
+    }
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "keywords": [
+    "python",
+    "tablet",
+    "touch"
+  ]
+}

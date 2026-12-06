@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- mobile-native baseline: edge to edge (safe areas padded in CSS), the keyboard resizes the layout, zoom stays allowed -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="dark light" />
+    <!-- The app is dark (iPadOS theme) in both schemes; match the top bar. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#1c1c1e" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1c1c1e" />
+    <title>Tablet Companion</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

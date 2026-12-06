@@ -1,0 +1,34 @@
+node_modules/
+extension/dist/
+extension/media/dashboard/
+.vscode-test/
+sample-workspace/.tablet-companion/
+*.vsix
+coverage/
+android/build/
+
+# build outputs
+dist/
+android/assets/jsQR.js
+
+# local-only state and editor/vault config
+.sim-data/
+.obsidian/
+.claude/settings.local.json
+.claude/worktrees/
+.vscode/
+!sample-workspace/.vscode/
+
+# logs, caches, OS files
+*.log
+npm-debug.log*
+.cache/
+.DS_Store
+Thumbs.db
+*.tmp
+
+# never commit signing keys or local secrets
+*.keystore
+*.jks
+.env
+.env.*

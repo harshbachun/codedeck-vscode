@@ -1,0 +1,122 @@
+/* Prototype variants (docs/DESIGN_STUDIO.md 5.2). Each rule is keyed by html[data-ds-<group>="<variant>"],
+   which only the design runtime sets, so without it this file changes nothing (the original variants
+   have no rules; the tab icons stay hidden). Every variant is the real, working app: touch targets stay
+   >= var(--target), and there is no animation on switching (no transition is declared here).
+   Colour comes from the tokens; only #ffffff / #000000 alpha is used for glass edges. */
+
+/* ------------------------------------------------------------------ shared */
+.tab-icon { display: none; flex: none; }
+html[data-ds-edit] * { cursor: default !important; } /* Design Mode: the app is a canvas, not controls */
+
+/* ------------------------------------------------------------------ nav: sidebar */
+html[data-ds-nav="sidebar"] .right { flex-direction: row; }
+html[data-ds-nav="sidebar"] .tabs {
+  flex: none; flex-direction: column; width: 150px; gap: var(--space-1, 4px); padding: var(--space-2, 8px);
+  border-bottom: 0; border-right: var(--border-width, 1px) solid var(--border); overflow-y: auto;
+}
+html[data-ds-nav="sidebar"] .tab {
+  flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 10px; text-align: left;
+  padding: 0 var(--space-3, 12px); border-bottom: 0; border-radius: var(--radius-md, 10px);
+}
+html[data-ds-nav="sidebar"] .tab.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+html[data-ds-nav="sidebar"] .tab-icon { display: block; }
+html[data-ds-nav="sidebar"] .panel { min-width: 0; }
+
+/* ------------------------------------------------------------------ nav: floating rail */
+html[data-ds-nav="rail"] .right { position: relative; }
+html[data-ds-nav="rail"] .tabs {
+  position: absolute; z-index: 3; top: var(--space-2, 8px); left: var(--space-2, 8px);
+  flex-direction: column; align-items: center; gap: var(--space-1, 4px); width: 64px; padding: var(--space-1, 4px);
+  max-height: calc(100% - 2 * var(--space-2, 8px)); overflow-y: auto;
+  border: 0; border-radius: var(--radius-pill, 999px);
+  box-shadow: var(--shadow-md, 0 2px 10px #00000040);
+}
+html[data-ds-nav="rail"] .tab {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  width: 100%; min-width: var(--target); padding: var(--space-1, 4px) 0; border-bottom: 0; border-radius: var(--radius-pill, 999px);
+}
+html[data-ds-nav="rail"] .tab-icon { display: block; }
+html[data-ds-nav="rail"] .tab-label { font-size: 10px; line-height: 1.2; }
+html[data-ds-nav="rail"] .tab:not(.on) .tab-label { display: none; } /* icon only; aria-label keeps the name */
+html[data-ds-nav="rail"] .tab.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+html[data-ds-nav="rail"] .panel { padding-left: 76px; } /* the rail floats over the left edge: keep content clear of it */
+
+/* ------------------------------------------------------------------ nav: contextual toolbar */
+html[data-ds-nav="toolbar"] .tabs { order: 1; border-bottom: 0; border-top: var(--border-width, 1px) solid var(--border); }
+html[data-ds-nav="toolbar"] .tab {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-size: 12px; line-height: 1.2; border-bottom: 0; border-top: 3px solid transparent;
+}
+html[data-ds-nav="toolbar"] .tab.on { border-top-color: var(--accent); }
+html[data-ds-nav="toolbar"] .tab-icon { display: block; }
+
+/* ------------------------------------------------------------------ buttons: native (tinted fills) */
+html[data-ds-buttons="native"] .btn {
+  border-color: transparent; border-radius: var(--radius-md, 10px);
+  background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent);
+}
+html[data-ds-buttons="native"] .btn.primary { background: var(--accent); color: var(--accent-text); }
+html[data-ds-buttons="native"] .btn.danger { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+html[data-ds-buttons="native"] .btn.ghost { background: transparent; }
+
+/* ------------------------------------------------------------------ buttons: minimal (text buttons) */
+html[data-ds-buttons="minimal"] .btn { border-color: transparent; background: transparent; color: var(--accent); }
+html[data-ds-buttons="minimal"] .btn.primary { background: var(--accent); color: var(--accent-text); }
+html[data-ds-buttons="minimal"] .btn.danger { background: transparent; color: var(--err); }
+
+/* ------------------------------------------------------------------ buttons: translucent (glass) */
+html[data-ds-buttons="translucent"] .btn {
+  background: #ffffff14; border-color: #ffffff1f; box-shadow: inset 0 1px 0 #ffffff26;
+  -webkit-backdrop-filter: blur(var(--material-blur, 12px)); backdrop-filter: blur(var(--material-blur, 12px));
+}
+html[data-ds-buttons="translucent"] .btn.primary { background: color-mix(in srgb, var(--accent) 85%, transparent); color: var(--accent-text); }
+html[data-ds-buttons="translucent"] .btn.danger { background: color-mix(in srgb, var(--err) 14%, transparent); color: var(--err); }
+html[data-ds-buttons="translucent"] .btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
+@media (prefers-color-scheme: light) { /* white glass is invisible on a light page: use a dark tint */
+  html[data-ds-buttons="translucent"] .btn { background: #0000000f; border-color: #0000001a; box-shadow: inset 0 1px 0 #ffffff99; }
+  html[data-ds-buttons="translucent"] .btn.primary { background: color-mix(in srgb, var(--accent) 85%, transparent); }
+  html[data-ds-buttons="translucent"] .btn.danger { background: color-mix(in srgb, var(--err) 14%, transparent); }
+  html[data-ds-buttons="translucent"] .btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
+}
+
+/* ------------------------------------------------------------------ topbar */
+html[data-ds-topbar="floating"] .topbar {
+  margin: var(--space-2, 8px); border-radius: var(--radius-lg, 12px); border-bottom: 0;
+  box-shadow: var(--shadow-md, 0 2px 10px #00000040);
+}
+html[data-ds-topbar="minimal"] .topbar {
+  background: transparent; border-bottom: 0; box-shadow: none; min-height: var(--topbar-h, 44px);
+}
+
+/* ------------------------------------------------------------------ cards */
+html[data-ds-cards="grouped"] .card { border-color: transparent; border-radius: calc(var(--radius-lg, 12px) + 4px); background: var(--surface); }
+html[data-ds-cards="grouped"] .card-title {
+  font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+}
+html[data-ds-cards="elevated"] .card {
+  border-color: transparent;
+  box-shadow: var(--card-shadow, var(--shadow-md, 0 1px 2px #0000004d, 0 4px 12px #00000040));
+}
+html[data-ds-cards="grouped"] .sticky-actions { border-radius: 0 0 calc(var(--radius-lg, 12px) + 4px) calc(var(--radius-lg, 12px) + 4px); }
+
+/* ------------------------------------------------------------------ code side (wide layouts only) */
+@media (min-width: 901px) {
+  html[data-ds-code-side="right"] .main {
+    grid-template-columns: minmax(0, var(--split-controls, 4fr)) minmax(0, var(--split-code, 6fr));
+  }
+  html[data-ds-code-side="right"] .left { order: 2; border-right: 0; border-left: var(--border-width, 1px) solid var(--border); }
+}
+
+/* ------------------------------------------------------------------ hover (pointer devices only) */
+@media (hover: hover) and (pointer: fine) {
+  html[data-ds-nav="sidebar"] .tab:not(.on):hover,
+  html[data-ds-nav="rail"] .tab:not(.on):hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  html[data-ds-buttons="native"] .btn:not(.primary):not(.ghost):hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+  html[data-ds-buttons="native"] .btn.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--err) 24%, transparent); }
+  html[data-ds-buttons="minimal"] .btn:not(.primary):hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); }
+}
+
+/* ------------------------------------------------------------------ reduced transparency */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-ds-buttons="translucent"] .btn { -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
