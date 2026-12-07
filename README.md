@@ -212,27 +212,6 @@ Line, cursor moves, save (untitled files are refused with `UNTITLED` instead of 
 the run lifecycle. The suite runs with `files.eol` set to `\n`; with Windows' default `\r\n` the
 inserted text is the same apart from line endings.
 
-## Release install (0.1.0)
-
-```powershell
-npm run package    # builds everything and writes dist\tablet-companion-0.1.0.vsix
-code --install-extension "$PWD\dist\tablet-companion-0.1.0.vsix" --force
-powershell -ExecutionPolicy Bypass -File android\build.ps1   # android\build\tablet-companion-0.1.0.apk
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r android\build\tablet-companion-0.1.0.apk
-& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:47615 tcp:47615
-```
-
-**Prebuilt files.** The [v0.1.0 release](https://github.com/harshbachun/codedeck-vscode/releases/tag/v0.1.0)
-has the VSIX and the APK; install them with the `code --install-extension` and `adb install -r` lines
-above, pointing at the downloaded files. The APK is signed with the build PC's local Android debug key
-(no store key yet), so Android only installs it over an app signed with the same key: if you built the
-app on another PC before, uninstall that copy first (this deletes its pairing).
-
-The Android app (`android/`) is a thin WebView around the dashboard. With USB or wireless debugging
-connected, `adb reverse` makes `127.0.0.1:47615` on the tablet reach the laptop through the adb link
-(not over Wi-Fi); the mapping is lost when the tablet disconnects, so run `adb reverse` again after
-reconnecting. Without adb, enter the laptop's LAN address in the app (plain HTTP, see above).
-
 ### Wireless (no cable)
 
 The app keeps the address `127.0.0.1:47615`; the link runs over the tablet's Wireless debugging,
