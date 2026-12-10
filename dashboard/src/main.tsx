@@ -5,6 +5,7 @@ import { client } from './client';
 import './styles.css';
 import './design/variants.css';
 import { inStudioFrame } from './design/useDesignLayout';
+import { startSystemBars } from './systemBars';
 
 const studio = inStudioFrame();
 
@@ -21,6 +22,8 @@ if (!studio) {
 
 client.start();
 createRoot(document.getElementById('root')!).render(<App />);
+// Tablet status and navigation bars follow the colours at the app's top and bottom edges.
+startSystemBars();
 
 // Design studio (PC simulator only): the runtime is a separate lazy chunk that is never fetched elsewhere.
 if (studio) void import('./design/runtime').then((m) => m.startDesignRuntime());

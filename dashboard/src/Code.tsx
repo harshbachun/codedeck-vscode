@@ -1,11 +1,13 @@
 // Code display: highlighted text for previews, and the tappable code viewer.
-import { memo, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type { PaintLine, PreviewStop } from '../../shared/src';
 import { highlightLines, type Tok } from './highlight';
 import type { AppState } from './client';
 import { useAction, useEditability } from './edit';
 import { StatusLine, folderName } from './ui';
 import { paintRuns, runClass } from './paint';
+import { columnsThatFit, wrapPos, wrapSegments } from './codeWrap';
+import { CodeHeader } from './CodeHeader';
 
 /** Exact VS Code colours for one line; falls back to the local highlighter until the line is painted. */
 function Painted({ text, paint, toks }: { text: string; paint: PaintLine | undefined; toks: Tok[] }) {
@@ -98,6 +100,8 @@ interface RowProps {
   /** Selected visual columns on this line [selFrom, selTo); selTo -1 = to the end of the line; selFrom -1 = none. */
   selFrom: number; selTo: number;
   guides: number; tabSize: number;
+  /** Columns per wrapped row, or 0 when lines do not wrap. */
+  wrapCols: number;
   onTap: (n: number) => void;
 }
 
@@ -115,15 +119,57 @@ const Row = memo(function Row(props: RowProps) {
       <span className="gutter" aria-hidden="true">{n + 1}</span>
       <span className="text" aria-hidden="true">
         {Array.from({ length: props.guides }, (_, k) => <i key={`g${k}`} className="guide" style={{ left: `${k * tabSize}ch` }} />)}
-        {props.selFrom >= 0 && (
-          <i className="sel" style={{ left: `${props.selFrom}ch`, width: `${Math.max(0.5, (props.selTo < 0 ? width + 1 : props.selTo) - props.selFrom)}ch` }} />
-        )}
+        {props.selFrom >= 0 && wrapSegments(props.selFrom, props.selFrom + Math.max(0.5, (props.selTo < 0 ? width + 1 : props.selTo) - props.selFrom), props.wrapCols)
+          .map((g) => <i key={`s${g.row}`} className="sel" style={{ left: `${g.left}ch`, width: `${g.width}ch`, ...rowBox(g.row, props.wrapCols) }} />)}
         <span className="txt"><Painted text={text} paint={props.paint} toks={props.toks} /></span>
-        {props.caret >= 0 && <i className="caret-bar" style={{ left: `${props.caret}ch` }} />}
+        {props.caret >= 0 && (() => {
+          const p = wrapPos(props.caret, props.wrapCols, width);
+          return <i className="caret-bar" style={{ left: `${p.col}ch`, ...rowBox(p.row, props.wrapCols) }} />;
+        })()}
       </span>
     </div>
   );
 });
+
+/** With wrapping, a mark covers one wrapped row (top/height in lines) instead of the whole line. */
+function rowBox(row: number, wrapCols: number): CSSProperties {
+  return wrapCols > 0 ? { top: `calc(${row} * var(--line-h))`, bottom: 'auto', height: 'var(--line-h)' } : {};
+}
+
+const WRAP_KEY = 'tabletCompanion.wrap';
+const readWrap = () => { try { return localStorage.getItem(WRAP_KEY) === '1'; } catch { return false; } };
+
+/** Columns that fit on one wrapped row of the viewer (0 while wrap is off). Re-measured on resize and text size. */
+function useWrapColumns(box: RefObject<HTMLDivElement | null>, wrap: boolean, fileKey: string | undefined): number {
+  const [cols, setCols] = useState(0);
+  useLayoutEffect(() => {
+    const b = box.current;
+    if (!wrap || !b) { setCols(0); return; }
+    // A ruler of 100 characters in the code font stays in the viewer while wrap is on: its width changes
+    // when the web font arrives or the text size / theme font size changes, and that re-measures too
+    // (measuring once with the fallback font gave one column too many, so the caret drifted per row).
+    const ruler = document.createElement('span');
+    ruler.textContent = '0'.repeat(100);
+    ruler.setAttribute('aria-hidden', 'true');
+    ruler.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;white-space:pre;pointer-events:none';
+    b.appendChild(ruler);
+    const measure = () => {
+      const text = b.querySelector<HTMLElement>('.row-line .text');
+      if (!text) return;
+      const ch = ruler.getBoundingClientRect().width / 100;
+      const cs = getComputedStyle(text);
+      const inner = text.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      setCols(columnsThatFit(inner, ch));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(b);
+    ro.observe(ruler);
+    void document.fonts?.ready.then(measure);
+    return () => { ro.disconnect(); ruler.remove(); };
+  }, [box, wrap, fileKey]);
+  return cols;
+}
 
 /** Key for a highlighted line: equal keys mean identical spans. */
 function tokKey(toks: Tok[]): string {
@@ -161,6 +207,9 @@ export function CodeViewer({ state }: { state: AppState }) {
   const tabSize = ed?.indent.tabSize ?? 4;
   const guides = useMemo(() => indentGuides(state.lines, tabSize), [state.lines, tabSize]);
   const box = useRef<HTMLDivElement>(null);
+  const [wrap, setWrapState] = useState(readWrap);
+  const setWrap = (on: boolean) => { setWrapState(on); try { localStorage.setItem(WRAP_KEY, on ? '1' : '0'); } catch { /* ignore */ } };
+  const wrapCols = useWrapColumns(box, wrap, ed?.uri);
 
   useEffect(() => {
     const el = box.current?.querySelector<HTMLElement>(`[data-line="${cursorLine}"]`);
@@ -203,7 +252,8 @@ export function CodeViewer({ state }: { state: AppState }) {
   }
 
   return (
-    <div className={`viewer${state.conn === 'connected' ? '' : ' dim'}`}>
+    <div className={`viewer${state.conn === 'connected' ? '' : ' dim'}${wrap ? ' wrap' : ''}`}>
+      <CodeHeader path={ed.relativePath} lines={state.lines} truncated={!!ed.truncated} wrap={wrap} onWrap={setWrap} dirty={ed.isDirty} />
       {!e.ok && e.ed && e.ed.languageId !== 'python' && (
         <div className="viewer-banner warn">
           Not a Python file: <b>{ed.relativePath}</b> (language: {ed.languageId}). Structures and statements are disabled.
@@ -223,7 +273,7 @@ export function CodeViewer({ state }: { state: AppState }) {
             <Row
               key={i} n={i} text={text} toks={t} paint={state.paint?.[i]} cursor={i === cursorLine}
               caret={i === cursorLine && ed ? visualCol(text, ed.cursor.character, tabSize) : -1}
-              selFrom={selFrom} selTo={selTo} guides={guides[i] ?? 0} tabSize={tabSize} onTap={tap}
+              selFrom={selFrom} selTo={selTo} guides={guides[i] ?? 0} tabSize={tabSize} wrapCols={wrapCols} onTap={tap}
             />
           );
         })}

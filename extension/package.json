@@ -3,7 +3,7 @@
   "displayName": "Tablet Companion",
   "description": "Touch dashboard for structured Python editing from a tablet on your own network.",
   "publisher": "local-dev",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "engines": {
     "vscode": "^1.93.0"

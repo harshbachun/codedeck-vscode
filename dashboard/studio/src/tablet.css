@@ -9,5 +9,5 @@ body { display: flex; flex-direction: column; }
   position: absolute; left: 50%; top: 50%; transform-origin: center; }
 .tp-screen { position: relative; overflow: hidden; border-radius: 12px; background: #10151c; display: flex; flex-direction: column; }
 .tp-status { flex: none; height: var(--status-h); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; font-size: 12px; color: #e8eef5; background: #10151c; }
-.tp-status .tp-icons { letter-spacing: .5px; color: #c8d0da; }
+.tp-status .tp-icons { letter-spacing: .5px; color: inherit; opacity: .85; }
 .tp-screen iframe { flex: none; display: block; border: 0; background: #10151c; }

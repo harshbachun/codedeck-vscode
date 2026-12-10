@@ -216,9 +216,9 @@ export function RunControls({ state, keys = false }: { state: AppState; keys?: b
     <>
       <div className="actions">
         {running
-          ? <button type="button" className="btn danger big" disabled={busy || state.conn !== 'connected'} onClick={stop}
+          ? <button type="button" className="btn danger big run-btn" disabled={busy || state.conn !== 'connected'} onClick={stop}
               title={`Stop (${SHORTCUTS.stop.label})`} aria-keyshortcuts={SHORTCUTS.stop.aria}>Stop</button>
-          : <button type="button" className="btn primary big" disabled={!canRun} onClick={start}
+          : <button type="button" className="btn primary big run-btn" disabled={!canRun} onClick={start}
               title={`Run (${SHORTCUTS.run.label})`} aria-keyshortcuts={SHORTCUTS.run.aria}>Run</button>}
         <span className={`pill run-${state.runState}`}>{runLabel(state)}</span>
       </div>

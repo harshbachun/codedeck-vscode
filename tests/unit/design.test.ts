@@ -182,8 +182,8 @@ describe('registry sanity', () => {
       for (const r of c.resize ?? []) expect((PREVIEW_TOKENS as readonly string[]).includes(r.token)).toBe(true);
     }
   });
-  it('only brand, crumbs and evidence can be hidden (Run, Insert, pairing never)', () => {
-    expect(COMPONENTS.filter((c) => c.hideable).map((c) => c.id).sort()).toEqual(['brand', 'crumbs', 'evidence']);
+  it('only brand and evidence can be hidden (Run, Insert, pairing never)', () => {
+    expect(COMPONENTS.filter((c) => c.hideable).map((c) => c.id).sort()).toEqual(['brand', 'evidence']);
   });
   it('every state property is a real property', () => { for (const k of STATE_PROPS) expect(PROP_BY_KEY.has(k)).toBe(true); });
   it('themes have unique ids, a default exists and the original theme changes nothing', () => {

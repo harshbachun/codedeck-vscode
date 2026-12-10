@@ -1,6 +1,6 @@
 // Simulator-only self-pairing (dashboard/src/simPair.ts).
 import { describe, expect, it, vi } from 'vitest';
-import { fetchSimPairCode, isLoopbackHost, SIM_PAIR_PATH } from '../../dashboard/src/simPair';
+import { fetchSimPairCode, isDemoPairing, isLoopbackHost, SIM_PAIR_PATH } from '../../dashboard/src/simPair';
 
 const reply = (status: number, body: string, type = 'application/json; charset=utf-8') =>
   vi.fn(async () => new Response(body, { status, headers: { 'Content-Type': type } })) as unknown as typeof fetch;
@@ -34,5 +34,19 @@ describe('fetchSimPairCode', () => {
     }
     const boom = vi.fn(async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
     expect(await fetchSimPairCode('localhost', boom)).toBeNull();
+  });
+});
+
+describe('isDemoPairing (tablet preview demo connection)', () => {
+  it('is on only with the flag on a loopback host', () => {
+    expect(isDemoPairing('?demo-pair', '127.0.0.1')).toBe(true);
+    expect(isDemoPairing('?demo-pair', 'localhost')).toBe(true);
+    expect(isDemoPairing('?x=1&demo-pair', 'localhost')).toBe(true);
+  });
+  it('is off without the flag, or on any other host (the real tablet uses the PC Wi-Fi address)', () => {
+    expect(isDemoPairing('', '127.0.0.1')).toBe(false);
+    expect(isDemoPairing('?demo', '127.0.0.1')).toBe(false);
+    expect(isDemoPairing('?demo-pair', '192.168.137.1')).toBe(false);
+    expect(isDemoPairing('?demo-pair', 'example.com')).toBe(false);
   });
 });

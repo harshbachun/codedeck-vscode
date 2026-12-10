@@ -1,10 +1,11 @@
-import { memo, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { client, useClient, type AppState } from './client';
 import { CodeViewer } from './Code';
-import { EditTab, RunTab, StatementsTab, StructuresTab, runLabel } from './Controls';
+import { EditTab, RunTab, StatementsTab, StructuresTab } from './Controls';
 import { OutputDrawer } from './Output';
 import { Ribbon } from './Ribbon';
-import { folderName } from './ui';
+import { OneTimeCode } from './OneTimeCode';
+import { TabRibbon, usePanelEntrance, type TabHow } from './TabRibbon';
 import { reportTab, useDesignLayout } from './design/useDesignLayout';
 import type { TabId } from '../../shared/src/design/variants';
 
@@ -23,28 +24,31 @@ const TAB_META: Record<Tab, { label: string; icon: ReactNode }> = {
   run: { label: 'Run', icon: <Icon><path d="M7 5l12 7-12 7z" /></Icon> },
 };
 
-function PairScreen({ state }: { state: AppState }) {
-  const [code, setCode] = useState('');
-  const submit = (e: FormEvent) => { e.preventDefault(); if (/^\d{6}$/.test(code)) void client.pair(code); };
+const panelProps = (id: Tab, current: Tab) => ({
+  id: `panel-${id}`, role: 'tabpanel', 'aria-labelledby': `tab-${id}`, 'data-panel': id, hidden: current !== id,
+});
+
+/** How long the "Connected" capsule stays before the app replaces the pairing screen: the fuse settles in
+ *  ~600 ms, then the word gets about half a second to be read. */
+const VERIFIED_HOLD_MS = 1100;
+
+// Pairing: one 6-digit field (OneTimeCode) that pairs by itself when the sixth digit lands; no Pair
+// button. A right code fuses into a green "Connected", a wrong one shivers and clears for another try.
+function PairScreen({ state, verify }: { state: AppState; verify: (code: string) => Promise<boolean> }) {
   return (
     <main className="pair">
-      <form className="card pair-card" onSubmit={submit}>
-        <h1>Pair with VS Code</h1>
-        <p>In VS Code, run <b>Tablet Companion: Start</b>. A 6-digit code appears in a notification. Enter it here.</p>
-        <input className="input mono code-input" inputMode="numeric" pattern="\d{6}" maxLength={6} autoFocus autoComplete="one-time-code"
-          aria-label="6-digit pairing code" placeholder="000000" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
-        <button type="submit" className="btn primary big" disabled={state.pairing || !/^\d{6}$/.test(code)}>
-          {state.pairing ? 'Pairing...' : 'Pair'}
-        </button>
-        {state.pairError && <p className="status error" role="alert">{state.pairError}</p>}
-        <p className="evidence">The code expires after two minutes. Or open the link from the VS Code notification, which pairs automatically.</p>
-      </form>
+      <section className="pair-card" aria-labelledby="pair-title">
+        <h1 id="pair-title">Pair with VS Code</h1>
+        <p className="pair-lead">In VS Code, run <b>Tablet Companion: Start</b>. Type the 6-digit code from its notification.</p>
+        <OneTimeCode length={6} verify={verify} autoFocus label="6-digit pairing code" okText="Connected" />
+        <p className={state.pairError ? 'pair-msg error' : 'pair-msg'} role="status" aria-live="polite">{state.pairError ?? ''}</p>
+        <p className="evidence">The code expires after two minutes. Opening the link from the VS Code notification pairs automatically.</p>
+      </section>
     </main>
   );
 }
 
 function TopBar({ state }: { state: AppState }) {
-  const ed = state.editor;
   const connText = state.conn === 'connected' ? 'Connected'
     : state.conn === 'connecting' ? 'Connecting...'
     : state.conn === 'reconnecting' ? `Reconnecting${state.countdown !== null ? ` in ${state.countdown} s` : '...'}` : 'Not paired';
@@ -52,18 +56,8 @@ function TopBar({ state }: { state: AppState }) {
     <header className="topbar">
       <span className="brand">Tablet Companion</span>
       <span className={`pill conn-${state.conn}`}><i className="dot" />{connText}</span>
-      <span className="crumbs">
-        {state.workspace && <span className="crumb" title={state.workspace}>{folderName(state.workspace)}</span>}
-        {ed && (
-          <span className="crumb file mono" title={ed.uri}>
-            {ed.relativePath}
-            {ed.isDirty && <span className="dirty" title="Unsaved changes" aria-label="Unsaved changes"> {'●'}</span>}
-          </span>
-        )}
-        {ed && <span className={ed.languageId === 'python' ? 'pill' : 'pill warn'}>{ed.languageId}</span>}
-      </span>
-      <span className="spacer" />
-      <span className={`pill run-${state.runState}`}>{runLabel(state)}</span>
+      {/* Just the brand and the connection. The file (and its unsaved dot) is named in the code card's
+          header, a non-Python file gets its own banner, and the run state sits by the Run button. */}
     </header>
   );
 }
@@ -108,35 +102,46 @@ function useWithoutOutput(s: AppState): AppState {
 export function App() {
   const state = useClient();
   const view = useWithoutOutput(state);
-  const [tab, setTab] = useState<Tab>('structures');
+  const [tab, setTabState] = useState<Tab>('structures');
+  // Keeps the pairing screen up for the "Connected" capsule after a right code (pairing connects at once).
+  const [pairHold, setPairHold] = useState(false);
+  const holdTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
+  const verify = async (code: string) => {
+    setPairHold(true); // before pairing, so the screen cannot unmount mid-answer
+    const ok = await client.pair(code);
+    window.clearTimeout(holdTimer.current);
+    if (ok) holdTimer.current = window.setTimeout(() => setPairHold(false), VERIFIED_HOLD_MS);
+    else setPairHold(false);
+    return ok;
+  };
+  const tabHow = useRef<TabHow>('program');
+  const setTab = (id: Tab, how: TabHow = 'program') => { tabHow.current = how; setTabState(id); };
+  const panels = useRef<HTMLElement>(null);
   // Design studio only: custom tab order, tab reporting and show-tab. Outside the studio frame the
   // layout stays the default and nothing is listening.
   const layout = useDesignLayout();
   useEffect(() => { if (layout.tabRequest) setTab(layout.tabRequest.tab); }, [layout.tabRequest]);
+  usePanelEntrance(panels, layout.tabOrder, tab, tabHow);
   useEffect(() => { if (layout.active) reportTab(state.conn === 'unpaired' ? null : tab); }, [layout.active, tab, state.conn]);
   // Read by the Android shell so Back can ask before leaving while a program runs.
   useEffect(() => { (window as unknown as { __tcRunning?: boolean }).__tcRunning = state.runState === 'running'; }, [state.runState]);
 
-  if (state.conn === 'unpaired') return <PairScreen state={state} />;
+  if (state.conn === 'unpaired' || pairHold) return <PairScreen state={state} verify={verify} />;
 
   return (
     <div className="app">
       <TopBarM state={view} />
+      <TabRibbon order={layout.tabOrder} tab={tab} meta={TAB_META} onChange={setTab} how={tabHow} />
       <RibbonM state={view} />
       <BannerM state={view} />
       <div className="main">
         <section className="left" aria-label="Code"><CodeViewerM state={view} /></section>
-        <section className="right" aria-label="Controls">
-          <nav className="tabs" role="tablist">
-            {layout.tabOrder.map((id) => (
-              <button key={id} type="button" role="tab" aria-selected={tab === id} aria-label={TAB_META[id].label} className={tab === id ? 'tab on' : 'tab'}
-                onClick={() => setTab(id)}>{TAB_META[id].icon}<span className="tab-label">{TAB_META[id].label}</span></button>
-            ))}
-          </nav>
-          <div className="panel" hidden={tab !== 'structures'}><StructuresTabM state={view} /></div>
-          <div className="panel" hidden={tab !== 'statements'}><StatementsTabM state={view} /></div>
-          <div className="panel" hidden={tab !== 'edit'}><EditTabM state={view} /></div>
-          <div className="panel" hidden={tab !== 'run'}><RunTabM state={view} /></div>
+        <section className="right" aria-label="Controls" ref={panels}>
+          <div className="panel" {...panelProps('structures', tab)}><StructuresTabM state={view} /></div>
+          <div className="panel" {...panelProps('statements', tab)}><StatementsTabM state={view} /></div>
+          <div className="panel" {...panelProps('edit', tab)}><EditTabM state={view} /></div>
+          <div className="panel" {...panelProps('run', tab)}><RunTabM state={view} /></div>
         </section>
       </div>
       <OutputDrawer state={state} />

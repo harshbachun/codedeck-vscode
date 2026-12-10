@@ -1,5 +1,5 @@
 // Connection layer + document model. One singleton `client`; React reads it via useClient().
-import { fetchSimPairCode } from './simPair';
+import { fetchSimPairCode, isDemoPairing } from './simPair';
 import { useSyncExternalStore } from 'react';
 import { applyCodeTheme } from './theme';
 import {
@@ -136,9 +136,16 @@ class Client {
   start() {
     if (this.started) return;
     this.started = true;
+    this.demo = isDemoPairing(location.search, location.hostname);
     window.addEventListener('online', () => {
       if (this.state.conn === 'reconnecting') this.connectNow();
     });
+    if (this.demo) {
+      // Tablet preview: always begin on the pairing screen, with no saved pairing.
+      try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+      this.set({ conn: 'unpaired', pairError: null });
+      return;
+    }
     const m = /[#&]pair=([^&]+)/.exec(location.hash);
     if (m) {
       const code = decodeURIComponent(m[1]).trim();
@@ -159,8 +166,10 @@ class Client {
   // PC simulator only (see simPair.ts): fetch a code and pair, at most 3 times per page load
   // (reset once connected), so a failing simulator cannot cause a loop.
   private autoPairTries = 0;
+  /** Demo pairing in the tablet preview (see simPair.ts). */
+  demo = false;
   private async autoPair() {
-    if (this.autoPairTries >= 3 || this.state.pairing) return;
+    if (this.demo || this.autoPairTries >= 3 || this.state.pairing) return;
     this.autoPairTries++;
     const code = await fetchSimPairCode(location.hostname);
     if (code && this.state.conn === 'unpaired' && !this.state.pairing) await this.pair(code);
@@ -170,8 +179,15 @@ class Client {
     try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
   }
 
-  async pair(code: string) {
+  /** Pairs with a code; resolves true once a token is stored (then connects), false otherwise. */
+  async pair(code: string): Promise<boolean> {
     this.set({ pairing: true, pairError: null });
+    if (this.demo) {
+      // Any code typed in the tablet preview: pair with a real one-time code from the simulator instead.
+      const real = await fetchSimPairCode(location.hostname);
+      if (!real) { this.set({ pairing: false, pairError: 'Demo pairing needs the PC simulator.', conn: 'unpaired' }); return false; }
+      code = real;
+    }
     try {
       const res = await fetch('/api/pair', {
         method: 'POST',
@@ -183,7 +199,7 @@ class Client {
           ? 'That code is wrong or has expired. Use the code currently shown in VS Code.'
           : `Pairing failed (HTTP ${res.status}).`;
         this.set({ pairing: false, pairError: msg, conn: 'unpaired' });
-        return;
+        return false;
       }
       const body = (await res.json()) as { token?: string };
       if (!body.token) throw new Error('No token in response');
@@ -191,8 +207,10 @@ class Client {
       this.set({ pairing: false, pairError: null });
       this.attempt = 0;
       this.connect();
+      return true;
     } catch (e) {
       this.set({ pairing: false, pairError: `Could not reach VS Code: ${(e as Error).message}`, conn: 'unpaired' });
+      return false;
     }
   }
 

@@ -20,7 +20,7 @@ Python (ICDT1201Y) can be built, edited and run from the tablet. Every project n
 
 ## Quick links into the README
 
-- [Build](<README.md#Build>) and [Release install](<README.md#Release install (0.1.0)>)
+- [Build](<README.md#Build>) and [Release install](<README.md#Release install (0.1.1)>)
 - [Wireless (no cable)](<README.md#Wireless (no cable)>): reconnecting the tablet after a restart
 - [Tests](<README.md#Tests>) and [Status](<README.md#Status (2026-12-03)>)
 - [Performance](<README.md#Performance (2026-12-04)>)

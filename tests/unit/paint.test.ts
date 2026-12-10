@@ -133,7 +133,10 @@ describe.skipIf(!grammarFile || !themeFile)('real grammar + Dark 2026', () => {
       const run = paintRuns(text, line).reduce<{ pos: number; c: number }>((acc, x) => (acc.pos <= at && at < acc.pos + x.text.length && acc.c < 0 ? { pos: acc.pos, c: x.color } : { pos: acc.pos + (acc.c < 0 ? x.text.length : 0), c: acc.c }), { pos: 0, c: -1 });
       return palette.colors[run.c];
     };
-    expect(colourOf('def')).toBe('#569CD6');
+    // `def` takes the theme's storage.type colour. Read it from the installed theme rather than typing it
+    // in: VS Code updates change it (#569CD6 until Dec 2026, #FF7B72 since), and the painter must follow.
+    const storage = loadRules(themeFile!).filter((x) => x.scope.includes('storage.type') && x.settings.foreground).pop();
+    expect(colourOf('def')).toBe(storage!.settings.foreground!.toUpperCase());
     expect(colourOf('area')).toBe('#D2A8FF');
     expect(colourOf('(')).toBe('#FFD700');
     expect(colourOf('# circle')).toBe('#8B949E');

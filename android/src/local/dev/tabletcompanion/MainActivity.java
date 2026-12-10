@@ -50,12 +50,22 @@ import android.widget.TextView;
 public class MainActivity extends Activity {
     private static final String PREFS = "tablet_companion";
     private static final String KEY_ADDRESS = "address";
+    /** Every laptop address that has worked, newest first ("|"-separated), tried again at launch. */
+    private static final String KEY_KNOWN = "known_addresses";
+    private static final int MAX_KNOWN = 6;
+    /** Windows Mobile Hotspot always gives the laptop this address, so on its hotspot it needs no typing. */
+    private static final String HOTSPOT_HOST = "192.168.137.1";
     private static final String DEFAULT_ADDRESS = "127.0.0.1:47615";
-    private static final int BG = Color.parseColor("#10151C");
-    private static final int FG = Color.parseColor("#E8EEF5");
-    private static final int MUTED = Color.parseColor("#9AA7B6");
-    private static final int ACCENT = Color.parseColor("#4FC3F7");
-    private static final int ERROR = Color.parseColor("#FF8A80");
+    // The dashboard's dark design (styles.css tokens: --bg, --text, --muted, --accent, --accent-text, --err,
+    // --surface-2) plus the pairing card's #171717, so the native screens match the web ones.
+    private static final int BG = Color.parseColor("#000000");
+    private static final int FG = Color.parseColor("#FFFFFF");
+    private static final int MUTED = Color.parseColor("#98989F");
+    private static final int ACCENT = Color.parseColor("#0A84FF");
+    private static final int ACCENT_TEXT = Color.parseColor("#001229");
+    private static final int ERROR = Color.parseColor("#FF453A");
+    private static final int CARD = Color.parseColor("#171717");
+    private static final int FILL = Color.parseColor("#2C2C2E");
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private ScrollView startView;
@@ -71,6 +81,9 @@ public class MainActivity extends Activity {
     private static final String SCAN_ORIGIN = "http://localhost:47699";
     private String currentHost;
     private int currentPort;
+    /** System-bar colours: the app's own until the dashboard reports the colours at its top and bottom edges. */
+    private int barTop = BG;
+    private int barBottom = BG;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,7 +92,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
         root = new FrameLayout(this);
-        root.setBackgroundColor(BG);
+        root.setBackground(new BarsDrawable());
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             Insets ime = insets.getInsets(WindowInsets.Type.ime());
@@ -96,52 +109,123 @@ public class MainActivity extends Activity {
             bars.setSystemBarsAppearance(0,
                     WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
         }
-        setBody(startView);
+        autoConnect();
+    }
+
+    // ---- launch: find VS Code by itself ----------------------------------------------------------
+    // The tablet is normally on the home Wi-Fi or the laptop's hotspot, so at launch the app asks every
+    // address that could be the laptop at once (the last one used, every one that has worked before, the
+    // hotspot's laptop address and 127.0.0.1 for adb reverse) and opens the first that answers the health
+    // check: the dashboard then shows the pairing-code page (or the app, if still paired). Only when none
+    // answers (VS Code not started, another network) does the address screen appear, with the reason.
+
+    private void autoConnect() {
+        TextView wait = new TextView(this);
+        wait.setText("Looking for VS Code...");
+        wait.setTextColor(MUTED);
+        wait.setTextSize(16);
+        wait.setGravity(Gravity.CENTER);
+        wait.setBackgroundColor(BG);
+        setBody(wait);
+        final List<String> candidates = launchCandidates();
+        new Thread(() -> {
+            final String found = firstReachable(candidates);
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (found == null) {
+                    setBody(startView);
+                    showMessage("Couldn't find VS Code on this network. Check that VS Code is open and "
+                            + "Tablet Companion is started, then tap Connect.");
+                    return;
+                }
+                openLaptop(found, "");
+            });
+        }, "launch-probe").start();
+    }
+
+    private List<String> launchCandidates() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String saved = prefs.getString(KEY_ADDRESS, DEFAULT_ADDRESS);
+        int port = Address.check(saved) == null ? Address.port(saved) : 47615;
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        out.add(saved);
+        for (String a : prefs.getString(KEY_KNOWN, "").split("\\|")) {
+            if (!a.isEmpty() && Address.check(a) == null) out.add(a);
+        }
+        out.add(HOTSPOT_HOST + ":" + port);
+        out.add("127.0.0.1:" + port);
+        return new java.util.ArrayList<>(out);
+    }
+
+    /** Remembers a working address (saved + known list) and opens the dashboard there. */
+    private void openLaptop(String address, String fragment) {
+        currentHost = Address.host(address);
+        currentPort = Address.port(address);
+        currentAddress = address;
+        addressField.setText(address);
+        rememberAddress(address);
+        showWebView(fragment);
+    }
+
+    private void rememberAddress(String address) {
+        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        java.util.LinkedHashSet<String> known = new java.util.LinkedHashSet<>();
+        known.add(address);
+        for (String a : prefs.getString(KEY_KNOWN, "").split("\\|")) {
+            if (!a.isEmpty() && known.size() < MAX_KNOWN) known.add(a);
+        }
+        prefs.edit().putString(KEY_ADDRESS, address).putString(KEY_KNOWN, String.join("|", known)).apply();
     }
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    // The start screen (laptop address, Connect, Scan QR code) is drawn here, not by the dashboard, so it
+    // shows whenever the app opens, after Back, or when the laptop can't be reached. It follows the
+    // dashboard's pairing screen: one #171717 card on a black page, the app's blue (#0A84FF) for the main
+    // action and filled #2C2C2E controls (the code cells' colour).
     private void buildStartView() {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(Gravity.CENTER_HORIZONTAL);
-        col.setPadding(dp(24), dp(48), dp(24), dp(24));
-
-        TextView title = new TextView(this);
-        title.setText("Tablet Companion");
-        title.setTextColor(FG);
-        title.setTextSize(30);
-        title.setGravity(Gravity.CENTER);
-        col.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        col.setGravity(Gravity.CENTER);
+        col.setPadding(dp(24), dp(24), dp(24), dp(24));
 
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(32), dp(36), dp(32), dp(32));
+        form.setBackground(rounded(CARD, 16));
         LinearLayout.LayoutParams formLp = new LinearLayout.LayoutParams(
-                Math.max(dp(200), Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(32))), -2);
-        formLp.topMargin = dp(32);
+                Math.max(dp(200), Math.min(dp(520), getResources().getDisplayMetrics().widthPixels - dp(48))), -2);
         formLp.gravity = Gravity.CENTER_HORIZONTAL;
+
+        TextView title = new TextView(this);
+        title.setText("Connect to VS Code");
+        title.setTextColor(FG);
+        title.setTextSize(26);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        form.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         TextView label = new TextView(this);
         label.setText("Laptop address");
         label.setTextColor(MUTED);
         label.setTextSize(14);
-        form.addView(label);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(-1, -2);
+        labelLp.topMargin = dp(24);
+        labelLp.bottomMargin = dp(8);
+        form.addView(label, labelLp);
 
         addressField = new EditText(this);
         addressField.setSingleLine(true);
         addressField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         addressField.setImeOptions(EditorInfo.IME_ACTION_GO);
         addressField.setTextColor(FG);
+        addressField.setHintTextColor(MUTED);
         addressField.setTextSize(18);
-        addressField.setMinHeight(dp(56));
+        addressField.setMinHeight(dp(52));
         addressField.setPadding(dp(16), 0, dp(16), 0);
-        GradientDrawable fieldBg = new GradientDrawable();
-        fieldBg.setColor(Color.parseColor("#1A222D"));
-        fieldBg.setStroke(dp(1), Color.parseColor("#33414F"));
-        fieldBg.setCornerRadius(dp(8));
-        addressField.setBackground(fieldBg);
+        addressField.setBackground(rounded(FILL, 12));
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         addressField.setText(prefs.getString(KEY_ADDRESS, DEFAULT_ADDRESS));
         addressField.setOnEditorActionListener((v, actionId, event) -> {
@@ -151,44 +235,25 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        form.addView(addressField, new LinearLayout.LayoutParams(-1, -2));
+        form.addView(addressField, new LinearLayout.LayoutParams(-1, dp(52)));
 
         messageView = new TextView(this);
         messageView.setTextColor(ERROR);
-        messageView.setTextSize(15);
+        messageView.setTextSize(14);
         messageView.setVisibility(View.GONE);
         LinearLayout.LayoutParams msgLp = new LinearLayout.LayoutParams(-1, -2);
         msgLp.topMargin = dp(12);
         form.addView(messageView, msgLp);
 
-        Button connect = new Button(this);
-        connect.setText("Connect");
-        connect.setAllCaps(false);
-        connect.setTextSize(18);
-        connect.setTextColor(Color.parseColor("#06202E"));
-        connect.setMinHeight(dp(56));
-        GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setColor(ACCENT);
-        btnBg.setCornerRadius(dp(8));
-        connect.setBackground(btnBg);
+        Button connect = flatButton("Connect", ACCENT_TEXT, ACCENT);
         connect.setOnClickListener(v -> connect());
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(56));
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(52));
         btnLp.topMargin = dp(20);
         form.addView(connect, btnLp);
 
-        Button scan = new Button(this);
-        scan.setText("Scan QR code");
-        scan.setAllCaps(false);
-        scan.setTextSize(18);
-        scan.setTextColor(FG);
-        scan.setMinHeight(dp(56));
-        GradientDrawable scanBg = new GradientDrawable();
-        scanBg.setColor(Color.parseColor("#1A222D"));
-        scanBg.setStroke(dp(1), ACCENT);
-        scanBg.setCornerRadius(dp(8));
-        scan.setBackground(scanBg);
+        Button scan = flatButton("Scan QR code", ACCENT, FILL);
         scan.setOnClickListener(v -> startScan());
-        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(-1, dp(56));
+        LinearLayout.LayoutParams scanLp = new LinearLayout.LayoutParams(-1, dp(52));
         scanLp.topMargin = dp(12);
         form.addView(scan, scanLp);
 
@@ -197,7 +262,8 @@ public class MainActivity extends Activity {
                 + "Or type an address: 127.0.0.1 works while wireless debugging is connected (adb reverse); "
                 + "on home Wi-Fi use the laptop's address, e.g. 192.168.1.20:47615.");
         hint.setTextColor(MUTED);
-        hint.setTextSize(14);
+        hint.setTextSize(13);
+        hint.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams hintLp = new LinearLayout.LayoutParams(-1, -2);
         hintLp.topMargin = dp(24);
         form.addView(hint, hintLp);
@@ -207,7 +273,28 @@ public class MainActivity extends Activity {
         startView = new ScrollView(this);
         startView.setFillViewport(true);
         startView.setBackgroundColor(BG);
-        startView.addView(col, new ViewGroup.LayoutParams(-1, -2));
+        startView.addView(col, new ViewGroup.LayoutParams(-1, -1));
+    }
+
+    private GradientDrawable rounded(int colour, int radiusDp) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(colour);
+        d.setCornerRadius(dp(radiusDp));
+        return d;
+    }
+
+    /** A flat rounded button (no Material shadow or caps), like the dashboard's buttons. */
+    private Button flatButton(String text, int textColour, int fill) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(17);
+        b.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        b.setTextColor(textColour);
+        b.setMinHeight(dp(52));
+        b.setStateListAnimator(null);
+        b.setBackground(rounded(fill, 12));
+        return b;
     }
 
     private void showMessage(String text) {
@@ -233,7 +320,7 @@ public class MainActivity extends Activity {
         }
         showMessage(null);
         currentAddress = currentHost + ":" + currentPort;
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ADDRESS, currentAddress).apply();
+        rememberAddress(currentAddress);
         InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         imm.hideSoftInputFromWindow(addressField.getWindowToken(), 0);
         showWebView();
@@ -288,6 +375,18 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        // The dashboard reports the colours at its top and bottom edges (dashboard/src/systemBars.ts) so
+        // the status and navigation bars match the screen below them. Colours only: anything that is not
+        // "#RRGGBB" is ignored, and a call from a WebView that has since been replaced does nothing.
+        final WebView mine = webView;
+        webView.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void setColors(String top, String bottom) {
+                final Integer t = parseBarColour(top);
+                final Integer b = parseBarColour(bottom);
+                if (t == null || b == null) return;
+                ui.post(() -> { if (webView == mine) applyBars(t, b); });
+            }
+        }, "TabletBars");
         setBody(webView);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         webView.loadUrl("http://" + currentAddress + "/" + fragment);
@@ -349,7 +448,7 @@ public class MainActivity extends Activity {
         });
         AlertDialog dialog = b.create();
         dialog.show();
-        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.parseColor("#1A222D")));
+        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(CARD));
         TextView msg = dialog.findViewById(android.R.id.message);
         if (msg != null) {
             msg.setTextColor(FG);
@@ -392,7 +491,7 @@ public class MainActivity extends Activity {
         b.setNegativeButton("Stay", null);
         AlertDialog dialog = b.create();
         dialog.show();
-        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.parseColor("#1A222D")));
+        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(CARD));
         TextView msg = dialog.findViewById(android.R.id.message);
         if (msg != null) { msg.setTextColor(FG); msg.setTextSize(18); }
         int[] ids = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE};
@@ -520,12 +619,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 showMessage(null);
-                currentHost = Address.host(found);
-                currentPort = Address.port(found);
-                currentAddress = found;
-                addressField.setText(found);
-                getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ADDRESS, found).apply();
-                showWebView("#pair=" + link.code);
+                openLaptop(found, "#pair=" + link.code);
             });
         }, "pair-probe").start();
     }
@@ -573,7 +667,57 @@ public class MainActivity extends Activity {
         root.addView(v, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    // ---- system bars (status bar and navigation bar) --------------------------------------------
+    // The root is padded by the system-bar insets (above), so its background is what shows behind the
+    // bars; on Android 15 (edge to edge) setStatusBarColor/setNavigationBarColor no longer paint
+    // anything, so this drawable does it on every version: the top inset strip in the colour of the
+    // page's top edge, everything else (the navigation bar strip, cutouts) in the bottom edge's.
+
+    /** Paints the root's padding (the system-bar strips) in the current bar colours. */
+    private final class BarsDrawable extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint paint = new android.graphics.Paint();
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            int split = root == null ? 0 : root.getPaddingTop();
+            paint.setColor(barBottom);
+            c.drawRect(b, paint);
+            paint.setColor(barTop);
+            c.drawRect(b.left, b.top, b.right, b.top + split, paint);
+        }
+        @Override public void setAlpha(int alpha) { }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.OPAQUE; }
+    }
+
+    /** "#RRGGBB" only (no names, alpha or other syntax), else null. */
+    static Integer parseBarColour(String s) {
+        if (s == null || !s.matches("#[0-9a-fA-F]{6}")) return null;
+        return Color.parseColor(s);
+    }
+
+    /** True when dark system icons read better than light ones on this colour. */
+    static boolean isLightColour(int c) {
+        double y = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)) / 255.0;
+        return y > 0.6;
+    }
+
+    private void applyBars(int top, int bottom) {
+        barTop = top;
+        barBottom = bottom;
+        getWindow().setStatusBarColor(top); // Android 14 and older; harmless on 15
+        getWindow().setNavigationBarColor(bottom);
+        root.invalidate();
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c != null) {
+            int light = (isLightColour(top) ? WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS : 0)
+                    | (isLightColour(bottom) ? WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS : 0);
+            c.setSystemBarsAppearance(light,
+                    WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+        }
+    }
+
     private void destroyWebView() {
+        if (barTop != BG || barBottom != BG) applyBars(BG, BG); // back to the start screen's colour
         if (webView != null) {
             webView.stopLoading();
             webView.setWebViewClient(new WebViewClient());

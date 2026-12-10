@@ -354,7 +354,7 @@ export function GeneratorForm({ info, state }: { info: GeneratorInfo; state: App
       />
       <div className="actions sticky-actions">
         <span className="guard">
-          <button type="button" className="btn primary" disabled={!canInsert} onClick={insert}>
+          <button type="button" className="btn primary insert-btn" disabled={!canInsert} onClick={insert}>
             {busy ? 'Inserting...' : e.ok ? `Insert at line ${insertLine}` : 'Insert'}
           </button>
           {!v.ok && <span className="guard-hit" onClick={() => setAttempted(true)} aria-hidden="true" />}

@@ -27,6 +27,26 @@ function layout() {
 }
 
 new ResizeObserver(layout).observe(stage);
+
+// System bars: the dashboard reports the colours at its top and bottom edges (dashboard/src/systemBars.ts),
+// as the Android app's TabletBars bridge receives them, and the simulated status bar takes the top one.
+// No navigation bar is drawn (swipe gestures); the bottom colour is shown in the title for reference.
+const HEX = /^#[0-9a-f]{6}$/i;
+const lightBg = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16);
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255 > 0.6;
+};
+window.addEventListener('message', (e) => {
+  if (e.origin !== location.origin || e.source !== app.contentWindow) return;
+  const d = e.data as { ch?: unknown; top?: unknown; bottom?: unknown };
+  if (d?.ch !== 'tc-bars' || typeof d.top !== 'string' || typeof d.bottom !== 'string' || !HEX.test(d.top) || !HEX.test(d.bottom)) return;
+  const bar = document.querySelector<HTMLElement>('.tp-status');
+  if (!bar) return;
+  bar.style.background = d.top;
+  bar.style.color = lightBg(d.top) ? '#111111' : '#e8eef5';
+  bar.dataset.bottom = d.bottom;
+  bar.title = `Status bar ${d.top}, navigation bar ${d.bottom} (as reported to the Android app)`;
+});
 const tick = () => { const d = new Date(); $('tp-clock').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
 tick(); setInterval(tick, 30_000);
 layout();

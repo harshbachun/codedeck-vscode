@@ -10,7 +10,7 @@ import { VARIANT_GROUPS } from './variants';
 /** Every generated rule is scoped under this, which also out-ranks the dashboard's variant rules on ties by source order. */
 export const DESIGN_SCOPE = 'html[data-ds]';
 /** Bars that take the global material (backdrop blur) when `material.blur` > 0. */
-export const MATERIAL_SELECTORS = ['.topbar', '.ribbon', '.tabs', '.drawer'] as const;
+export const MATERIAL_SELECTORS = ['.topbar', '.tab-ribbon', '.ribbon', '.drawer'] as const; // the bars, not the tab track inside one
 
 function cssVarOf(tokenKey: string): string | null {
   return TOKEN_BY_KEY.get(tokenKey)?.cssVar ?? null;

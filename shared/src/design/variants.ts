@@ -25,7 +25,7 @@ export interface VariantGroupDef {
 export const VARIANT_GROUPS: readonly VariantGroupDef[] = [
   {
     id: 'nav', name: 'Navigation', component: 'nav', variants: [
-      { id: 'tabs', name: 'Top tabs', axis: 'Original: underlined tabs across the panel', wins: 'Four equal destinations, labels always visible', cost: 'Uses a full-width strip above the content' },
+      { id: 'tabs', name: 'Top tabs', axis: 'Original: a segmented tab ribbon under the top bar', wins: 'Four equal destinations, labels always visible', cost: 'Uses a full-width strip above the content' },
       { id: 'sidebar', name: 'Sidebar', axis: 'Layout: a vertical list beside the panel content', wins: 'Labels stay readable and the list can grow', cost: 'Takes about 150px of panel width' },
       { id: 'rail', name: 'Floating rail', axis: 'Density and material: an icon rail floating on glass', wins: 'Maximum room for forms; feels like an iPad app', cost: 'Icons must be learned; labels only on the active item' },
       { id: 'toolbar', name: 'Contextual toolbar', axis: 'Interaction model: a compact toolbar at the bottom, in thumb reach', wins: 'One-handed use while holding the tablet', cost: 'Sits next to the output drawer; less discoverable at the top' },

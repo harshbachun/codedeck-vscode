@@ -6,6 +6,17 @@
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 export const SIM_PAIR_PATH = '/__studio/api/pair-code';
+/** Query flag the tablet preview adds to its dashboard iframe (dashboard/studio/tablet.html). */
+export const DEMO_PAIR_FLAG = 'demo-pair';
+
+/**
+ * Demo pairing (tablet preview on the PC simulator only): the page always starts on the pairing screen
+ * and any 6-digit code typed in connects (the page swaps in a real one-time code from the simulator, so
+ * the server's own check is unchanged). Needs the flag AND a loopback host; the tablet never has either.
+ */
+export function isDemoPairing(search: string, hostname: string): boolean {
+  return isLoopbackHost(hostname) && new URLSearchParams(search).has(DEMO_PAIR_FLAG);
+}
 
 export function isLoopbackHost(hostname: string): boolean {
   return LOOPBACK.has(hostname.toLowerCase());
