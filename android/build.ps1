@@ -12,7 +12,7 @@ $env:JAVA_HOME = $Jbr   # process-local; d8.bat and apksigner.bat need it
 
 $Root  = $PSScriptRoot
 $Out   = Join-Path $Root 'build'
-$Name  = 'tablet-companion-0.1.1'
+$Name  = 'tablet-companion-0.1.2'
 $Final = Join-Path $Out "$Name.apk"
 
 function Run([string]$exe, [string[]]$arguments) {
@@ -41,7 +41,7 @@ Copy-Item -Force (Join-Path $Root '..\node_modules\jsqr\dist\jsQR.js') (Join-Pat
 Write-Host '2/7 aapt2 link'
 $Base = Join-Path $Out 'base.apk'
 Run "$Bt\aapt2.exe" @('link','-o',$Base,'--manifest',(Join-Path $Root 'AndroidManifest.xml'),'-I',$AndroidJar,
-    '--min-sdk-version','30','--target-sdk-version','35','--version-code','2','--version-name','0.1.1',
+    '--min-sdk-version','30','--target-sdk-version','35','--version-code','3','--version-name','0.1.2',
     '-A',$Assets,'--java',$Gen,$ResZip)
 
 Write-Host '3/7 javac'

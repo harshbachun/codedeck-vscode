@@ -13,11 +13,11 @@ Requires the Android SDK build-tools 36.0.0, platform android-35 and Android Stu
 
     powershell -ExecutionPolicy Bypass -File android\build.ps1
 
-Output: `android/build/tablet-companion-0.1.1.apk` (signed with the debug keystore, then verified).
+Output: `android/build/tablet-companion-0.1.2.apk` (signed with the debug keystore, then verified).
 
 ## Install
 
-    adb install -r android\build\tablet-companion-0.1.1.apk
+    adb install -r android\build\tablet-companion-0.1.2.apk
 
 Over wireless debugging, run `adb reverse tcp:47615 tcp:47615` and use `127.0.0.1:47615`.
 On home Wi-Fi use the laptop's address, e.g. `192.168.1.20:47615`.
