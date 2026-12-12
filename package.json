@@ -1,7 +1,7 @@
 {
   "name": "vscode-tablet-companion-workspace",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Touch dashboard + VS Code extension for structured Python editing from a tablet (ICDT1201Y).",
   "type": "commonjs",
   "scripts": {

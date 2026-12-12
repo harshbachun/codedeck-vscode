@@ -7,7 +7,7 @@ tags: [tablet-companion, changelog]
 The single history of this project, newest first. Back to [Home](../Home.md). Details live in the
 [README](../README.md); the protocol is in the [Contract](CONTRACT.md).
 
-## 2026-12-12 (unreleased: switch between open files)
+## 2026-12-12 (v0.1.2)
 
 - **Tap the file name to switch files.** The code card's file name is now a button with a chevron. It opens a list of the files open in VS Code's tabs, and tapping one shows it in VS Code and on the tablet. Each 56 px row shows a file icon, the name, its folder and an unsaved dot, with a check on the current file. A tap outside closes the list without moving the cursor in the code underneath. A keyboard works too (arrows, Home, End, Enter, Escape). With one file open, the list says to open more in VS Code.
 - **The list opens over the file name** (after Animate UI's Base UI Select, built in-house with no new dependencies, `dashboard/src/FileSwitcher.tsx`):
@@ -24,7 +24,8 @@ The single history of this project, newest first. Back to [Home](../Home.md). De
   - Vitest 671/671 (placement maths: on the trigger's top, long lists, the bottom edge).
   - VS Code integration tests 72/72, including 5 new ones: listing tabs and unsaved state, switching, NOT_OPEN opening nothing, closing background and active tabs, and saving.
   - In the A9+ preview: 24/24 scripted switches landed on the right file, the list's top sat on the button's top for every file, 5/5 reopens mid-close, and unsaved edits kept across switches. A real tap shows no highlight, a press scales the row to 0.97, and the keyboard still highlights.
-  - Not tried on the tablet.
+  - On the Galaxy Tab A9+ with the installed extension: the list showed the six real open files, its top on the file name, with a check on the active file.
+- **Android app unchanged:** v0.1.2 ships only the VS Code extension; the v0.1.1 APK keeps working, since the tablet loads the page VS Code serves.
 
 ## 2026-12-10 (v0.1.1)
 
