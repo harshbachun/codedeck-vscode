@@ -7,7 +7,7 @@ import {
 import { resolveInterpreter } from '../interpreter';
 import type { PythonRunner } from '../runner/pythonRunner';
 import type { Connection, HandlerResult, MessageHandler, RequestMessage } from '../server/companionServer';
-import { ContextPublisher, indentStyleOf } from './contextPublisher';
+import { ContextPublisher, indentStyleOf, openTextTabs } from './contextPublisher';
 
 const COMMAND_MAP: Record<Exclude<EditCommand, 'save'>, string> = {
   undo: 'undo',
@@ -44,6 +44,7 @@ export class EditorBridge implements MessageHandler {
       case 'edit.insertLine': return this.insertLine(msg.target, msg.text);
       case 'edit.command': return this.command(msg.target, msg.command);
       case 'cursor.set': return this.setCursor(msg.target, msg.line);
+      case 'editor.open': return this.openFile(msg.uri);
       case 'run.start': return this.runStart(msg.target.uri);
       case 'run.stdin': return this.runStdin(msg.runId, msg.text);
       case 'run.stop': return this.runStop(msg.runId);
@@ -159,6 +160,23 @@ export class EditorBridge implements MessageHandler {
   }
 
   // ------------------------------------------------------------------ run
+
+  // ------------------------------------------------------------------ open files
+
+  /** Shows a file that is already open in a text tab, in that tab's editor group. The tablet can only
+   *  switch between tabs the user opened in VS Code: it never opens a file by itself. */
+  private async openFile(uri: string): Promise<HandlerResult> {
+    const found = openTextTabs().find((t) => t.file.uri === uri);
+    if (!found) return err('NOT_OPEN', 'That file is no longer open in VS Code.');
+    if (vscode.window.activeTextEditor?.document.uri.toString() === uri) return { ok: true };
+    const input = found.tab.input as vscode.TabInputText;
+    try {
+      await vscode.window.showTextDocument(input.uri, { viewColumn: found.tab.group.viewColumn, preserveFocus: false, preview: found.tab.isPreview });
+    } catch (e) {
+      return err('EDIT_FAILED', `VS Code could not show the file: ${(e as Error).message}`);
+    }
+    return { ok: true };
+  }
 
   private async runStart(uri: string): Promise<HandlerResult> {
     const editor = vscode.window.activeTextEditor;

@@ -6,6 +6,7 @@ import {
   applyTextChanges,
   type ClientMessage,
   type EditorInfo,
+  type OpenFile,
   type PaintLine,
   type PaintMessage,
   type RunEndState,
@@ -29,6 +30,8 @@ export interface AppState {
   pairing: boolean;
   workspace: string | null;
   editor: EditorInfo | null;
+  /** Files open in VS Code's text tabs, in tab order (the switcher's list). */
+  files: OpenFile[];
   lines: string[];
   /** Exact VS Code colours per line (undefined = not painted yet), or null before the first paint. */
   paint: Array<PaintLine | undefined> | null;
@@ -76,6 +79,7 @@ const initial: AppState = {
   pairing: false,
   workspace: null,
   editor: null,
+  files: [],
   lines: [''],
   paint: null,
   viewTick: 0,
@@ -221,7 +225,7 @@ class Client {
   forget() {
     try { localStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
     this.teardown();
-    this.set({ conn: 'unpaired', editor: null, lines: [''], run: null });
+    this.set({ conn: 'unpaired', editor: null, files: [], lines: [''], run: null });
   }
 
   private connectNow() {
@@ -323,6 +327,7 @@ class Client {
         this.set({
           workspace: msg.context.workspace,
           editor: ed,
+          files: msg.context.files ?? [],
           lines: ed ? ed.text.split(/\r\n|\n/) : [''],
           paint: null,
           viewTick: this.state.viewTick + 1,
@@ -360,6 +365,9 @@ class Client {
         if (ed && ed.uri === msg.uri) this.set({ editor: { ...ed, topLine: msg.topLine }, viewTick: this.state.viewTick + 1 });
         return;
       }
+      case 'files':
+        this.set({ files: msg.files });
+        return;
       case 'paint':
         this.onPaint(msg);
         return;

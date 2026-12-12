@@ -95,6 +95,16 @@ describe('parseClientMessage: valid messages', () => {
     for (const command of EDIT_COMMANDS) expect(okMsg({ type: 'edit.command', reqId: 'r1', target: doc, command })).toMatchObject({ command });
   });
   it('cursor.set', () => expect(okMsg({ type: 'cursor.set', reqId: 'r1', target: doc, line: 0 })).toMatchObject({ line: 0 }));
+  it('editor.open', () => {
+    expect(okMsg({ type: 'editor.open', reqId: 'r1', uri: 'file:///c%3A/w/a.py' })).toEqual({ type: 'editor.open', reqId: 'r1', uri: 'file:///c%3A/w/a.py' });
+    expect(code({ type: 'editor.open', reqId: 'r1', uri: '' })).toBe('INVALID_MESSAGE');
+    expect(code({ type: 'editor.open', reqId: 'r1', uri: 7 })).toBe('INVALID_MESSAGE');
+    expect(code({ type: 'editor.open', reqId: 'r1' })).toBe('INVALID_MESSAGE');
+    expect(code({ type: 'editor.open', uri: 'file:///a.py' })).toBe('INVALID_MESSAGE');
+    expect(code({ type: 'editor.open', reqId: 'r1', uri: 'file:///a.py', viewColumn: 2 })).toBe('INVALID_MESSAGE');
+    expect(code({ type: 'editor.open', reqId: 'r1', uri: 'x'.repeat(LIMITS.maxUriLength + 1) })).toBe('INVALID_MESSAGE');
+    expect(IDEMPOTENT_TYPES.has('editor.open')).toBe(false); // showing a tab twice is harmless
+  });
   it('run.start / run.stdin / run.stop', () => {
     expect(okMsg({ type: 'run.start', reqId: 'r1', target: { uri: 'file:///a.py' } })).toEqual({ type: 'run.start', reqId: 'r1', target: { uri: 'file:///a.py' } });
     expect(okMsg({ type: 'run.stdin', reqId: 'r1', runId: 'run-1', text: 'hello world' })).toMatchObject({ text: 'hello world' });

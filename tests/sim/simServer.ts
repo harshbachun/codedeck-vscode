@@ -30,7 +30,7 @@ import { classifyPython } from './semantic';
 import { editorFontFiles, fontUrl, setServedFonts } from '../../extension/src/editor/fonts';
 import {
   applyTextChanges, buildTemplate, indentUnit, normaliseInsertLineText, planInsertion, renderPreview, validateGenerator,
-  type CodeTheme, type EditorInfo, type ErrorCode, type PaintLine, type ServerMessage, type TextChange,
+  type CodeTheme, type EditorInfo, type ErrorCode, type OpenFile, type PaintLine, type ServerMessage, type TextChange,
 } from '../../shared/src';
 import { createStudioRoutes, defaultDesignFile, type FixtureName } from './studioRoutes';
 
@@ -207,23 +207,61 @@ function paintAll(lines: readonly string[]): PaintLine[] {
 
 // ------------------------------------------------------------------ simulated editor
 
-const uri = 'file:///' + FILE.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `${d.toLowerCase()}%3A`).split('/').map(encodeURIComponent).join('/').replace(/%253A/g, '%3A');
-let currentFile = FILE; // demo file, or a fixture after POST /__studio/api/fixture (document text only; never written)
-let lines = fs.readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n').split('\n');
+const fileUri = (f: string) => 'file:///' + f.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_m, d: string) => `${d.toLowerCase()}%3A`).split('/').map(encodeURIComponent).join('/').replace(/%253A/g, '%3A');
+const readLines = (f: string) => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').split('\n');
+type Snap = { lines: string[]; cursor: { line: number; character: number } };
+
+// The simulated VS Code has several files open in tabs (the switcher lists them): every .py file beside
+// SIM_FILE, then the studio's fixture files. Each keeps its own text, version, cursor and undo history in
+// memory; only the active one is shown and edited. Nothing is ever written to disk.
+interface SimDoc { file: string; uri: string; lines: string[]; version: number; dirty: boolean; cursor: { line: number; character: number }; undo: Snap[]; redo: Snap[] }
+const WORKSPACE = path.dirname(FILE);
+const openOrder = [
+  FILE,
+  ...fs.readdirSync(WORKSPACE).filter((n) => n.endsWith('.py')).map((n) => path.join(WORKSPACE, n)).filter((f) => f !== FILE),
+  ...(['long-file', 'worst-case', 'one-line', 'empty'] as const).map((n) => path.join(FIXTURES, `${n}.py`)),
+];
+const docs = new Map<string, SimDoc>();
+const docFor = (file: string): SimDoc => {
+  let d = docs.get(file);
+  if (!d) { d = { file, uri: fileUri(file), lines: readLines(file), version: 1, dirty: false, cursor: { line: 0, character: 0 }, undo: [], redo: [] }; docs.set(file, d); }
+  return d;
+};
+const relPath = (f: string) => (f.startsWith(WORKSPACE + path.sep) ? path.relative(WORKSPACE, f) : `fixtures/${path.basename(f)}`).replace(/\\/g, '/');
+
+// The active document, as plain variables (the handlers below predate several files).
+let currentFile = FILE;
+let uri = fileUri(FILE);
+let lines = readLines(FILE);
 let version = 1;
 let dirty = false;
 let cursor = { line: 0, character: 0 };
-const undo: Array<{ lines: string[]; cursor: typeof cursor }> = [];
-const redo: Array<{ lines: string[]; cursor: typeof cursor }> = [];
+let undo: Snap[] = [];
+let redo: Snap[] = [];
+docs.set(FILE, { file: FILE, uri, lines, version, dirty, cursor, undo, redo });
+
+/** Makes `file` the active editor: the current one keeps its state, the new one's comes back. */
+function activate(file: string): void {
+  docs.set(currentFile, { file: currentFile, uri, lines, version, dirty, cursor, undo, redo });
+  const d = docFor(file);
+  ({ uri, lines, version, dirty, cursor, undo, redo } = d);
+  currentFile = file;
+  sent = null; // the next paint is a full one
+}
+
+const openFiles = (): OpenFile[] => openOrder.map((f) => {
+  const d = f === currentFile ? { dirty } : docs.get(f) ?? { dirty: false };
+  return { uri: fileUri(f), name: path.basename(f), relativePath: relPath(f), isDirty: d.dirty };
+});
 
 const editor = (): EditorInfo => ({
-  uri, fileName: path.basename(currentFile), relativePath: path.basename(currentFile), languageId: 'python', version, isDirty: dirty,
+  uri, fileName: path.basename(currentFile), relativePath: relPath(currentFile), languageId: 'python', version, isDirty: dirty,
   isUntitled: false, text: lines.join('\n'), truncated: false, cursor, anchor: cursor, topLine: 0, indent: STYLE,
 });
 
 const conns = new Set<Connection>();
 const broadcast = (m: ServerMessage) => { for (const c of conns) c.send(m); };
-const context = (): ServerMessage => ({ type: 'context', context: { workspace: `${path.basename(path.dirname(FILE))} (simulated)`, editor: editor(), run: runner.current, theme: codeTheme } });
+const context = (): ServerMessage => ({ type: 'context', context: { workspace: `${path.basename(WORKSPACE)} (simulated)`, editor: editor(), run: runner.current, theme: codeTheme, files: openFiles() } });
 
 let sent: { seq: number; keys: string[]; lines: PaintLine[] } | null = null;
 let seq = 0;
@@ -241,12 +279,14 @@ function paintMessage(full: boolean): ServerMessage {
 /** Applies one edit to the in-memory file and tells every tablet, exactly like VS Code's change events. */
 function edit(change: TextChange, newCursor: typeof cursor, record = true): void {
   if (record) { undo.push({ lines: lines.slice(), cursor }); redo.length = 0; }
+  const wasDirty = dirty;
   lines = applyTextChanges(lines, [change]);
   version++;
   dirty = true;
   cursor = newCursor;
   broadcast({ type: 'doc.changes', uri, version, isDirty: true, changes: [change] });
   broadcast({ type: 'cursor', uri, line: cursor.line, character: cursor.character });
+  if (!wasDirty) broadcast({ type: 'files', files: openFiles() }); // VS Code's tab shows the unsaved dot
   setTimeout(() => broadcast(paintMessage(false)), 10); // the extension paints a few ms after a change, too
 }
 
@@ -255,17 +295,16 @@ function replaceAll(next: string[], newCursor: typeof cursor): void {
   edit({ startLine: 0, startCharacter: 0, endLine: last, endCharacter: lines[last].length, text: next.join('\n') }, newCursor, false);
 }
 
-/** Studio fixture switch: replaces the in-memory document, bumps the version, clears undo/redo, tells every tablet. */
+/** Studio fixture switch: makes that file active, reloaded from disk with no undo/redo, and tells every tablet. */
 function switchFixture(name: FixtureName): string {
   const next = name === 'demo' ? FILE : path.join(FIXTURES, `${name}.py`);
-  const text = fs.readFileSync(next, 'utf8').replace(/\r\n/g, '\n');
-  currentFile = next;
-  lines = text.split('\n');
+  activate(next);
+  lines = readLines(next);
   version++;
   dirty = false;
   cursor = { line: 0, character: 0 };
-  undo.length = 0;
-  redo.length = 0;
+  undo = [];
+  redo = [];
   broadcast(context());
   broadcast(paintMessage(true));
   return path.basename(next);
@@ -320,6 +359,16 @@ async function main(): Promise<void> {
       async handle(msg): Promise<HandlerResult> {
         switch (msg.type) {
           case 'context.request': broadcast(context()); broadcast(paintMessage(true)); return { ok: true };
+          case 'editor.open': {
+            const file = openOrder.find((f) => fileUri(f) === msg.uri);
+            if (!file) return err('NOT_OPEN', 'That file is no longer open in VS Code.');
+            if (file !== currentFile) {
+              activate(file);
+              broadcast(context()); // VS Code's active-editor change sends a full context, then paints
+              broadcast(paintMessage(true));
+            }
+            return { ok: true };
+          }
           case 'cursor.set': {
             if (msg.target.uri !== uri) return err('WRONG_DOCUMENT', 'The active file changed.');
             if (msg.target.version !== version) return err('STALE_VERSION', 'The file changed. Refresh and try again.');

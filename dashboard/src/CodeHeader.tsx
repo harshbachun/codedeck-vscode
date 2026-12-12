@@ -2,13 +2,15 @@
 // name on the left; wrap and copy on the right (`ml-auto`, ghost icon buttons). No animation: the copy
 // icon swaps to a check for 3 s (Animate UI's default) without the library's pop.
 // Copy reads only what the viewer already shows; nothing is sent to VS Code.
+// The file name is the open-file switcher (FileSwitcher.tsx) when VS Code reports its open files.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { OpenFile } from '../../shared/src';
+import { FileIcon, FileSwitcher } from './FileSwitcher';
 
 const Svg = ({ children }: { children: ReactNode }) => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{children}</svg>
 );
-const FileIcon = () => <Svg><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><path d="m10 13-2 2 2 2" /><path d="m14 17 2-2-2-2" /></Svg>;
 const WrapIcon = () => <Svg><path d="M3 6h18" /><path d="M3 12h15a3 3 0 1 1 0 6h-4" /><path d="m16 16-2 2 2 2" /><path d="M3 18h7" /></Svg>;
 const CopyIcon = () => <Svg><rect x="8" y="8" width="14" height="14" rx="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></Svg>;
 const CheckIcon = () => <Svg><path d="M20 6 9 17l-5-5" /></Svg>;
@@ -33,6 +35,11 @@ export async function copyText(text: string): Promise<boolean> {
 
 interface Props {
   path: string;
+  /** Switcher: files open in VS Code (empty from an older extension: the name is plain text). */
+  files?: readonly OpenFile[];
+  uri?: string;
+  workspace?: string | null;
+  connected?: boolean;
   lines: readonly string[];
   truncated: boolean;
   wrap: boolean;
@@ -41,7 +48,7 @@ interface Props {
   dirty?: boolean;
 }
 
-export function CodeHeader({ path, lines, truncated, wrap, onWrap, dirty = false }: Props) {
+export function CodeHeader({ path, lines, truncated, wrap, onWrap, dirty = false, files = [], uri = '', workspace = null, connected = true }: Props) {
   const [copied, setCopied] = useState<null | 'ok' | 'fail'>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -57,8 +64,14 @@ export function CodeHeader({ path, lines, truncated, wrap, onWrap, dirty = false
   const copyLabel = copied === 'ok' ? (truncated ? 'Copied the part shown' : 'Copied') : copied === 'fail' ? 'Could not copy' : 'Copy code';
   return (
     <div className="code-head">
-      <FileIcon />
-      <span className="code-name" title={path}>{name}{dirty && <span className="dirty" title="Unsaved changes" aria-label="Unsaved changes"> {'●'}</span>}</span>
+      {files.length > 0 && uri
+        ? <FileSwitcher files={files} activeUri={uri} path={path} dirty={dirty} workspace={workspace} disabled={!connected} />
+        : (
+          <>
+            <FileIcon />
+            <span className="code-name" title={path}>{name}{dirty && <span className="dirty" title="Unsaved changes" aria-label="Unsaved changes"> {'●'}</span>}</span>
+          </>
+        )}
       <span className="code-tools">
         <button type="button" className="code-tool" aria-pressed={wrap} title={wrap ? 'Stop wrapping lines' : 'Wrap long lines'}
           aria-label="Wrap lines" onClick={() => onWrap(!wrap)}><WrapIcon /></button>

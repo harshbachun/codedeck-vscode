@@ -194,6 +194,73 @@ describe('target locks, commands, cursor', function () {
     });
   });
 
+  describe('open files and editor.open', () => {
+    it('context.files lists the open text tabs, each once, with unsaved state', async () => {
+      const a = await H.openPy('a = 1\n', 0, 0, { name: 'sw_a.py' });
+      const b = await H.openPy('b = 2\n', 0, 0, { name: 'sw_b.py' });
+      await b.edit((e) => e.insert(new vscode.Position(0, 0), '#'));
+      s.client.messages.length = 0;
+      await s.client.request({ type: 'context.request' });
+      const ctx = await s.client.waitFor((m) => m.type === 'context');
+      const files = ctx.context.files;
+      assert.deepStrictEqual(files.map((f) => f.name), ['sw_a.py', 'sw_b.py']);
+      assert.strictEqual(files[0].uri, a.document.uri.toString());
+      assert.strictEqual(files[0].relativePath, 'sw_a.py');
+      assert.strictEqual(files[0].isDirty, false);
+      assert.strictEqual(files[1].isDirty, true);
+    });
+    it('editor.open shows an open tab and the tablet gets its context', async () => {
+      const a = await H.openPy('a = 1\n', 0, 0, { name: 'sw_c.py' });
+      await H.openPy('b = 2\n', 0, 0, { name: 'sw_d.py' });
+      s.client.messages.length = 0;
+      const r = await s.client.request({ type: 'editor.open', uri: a.document.uri.toString() });
+      assert.strictEqual(r.ok, true, JSON.stringify(r));
+      const ctx = await s.client.waitFor((m) => m.type === 'context' && m.context.editor && m.context.editor.uri === a.document.uri.toString());
+      assert.strictEqual(ctx.context.editor.text, 'a = 1\n');
+      assert.strictEqual(vscode.window.activeTextEditor.document.uri.toString(), a.document.uri.toString());
+    });
+    it('editor.open refuses a file that is not open in a tab (NOT_OPEN), and opens nothing', async () => {
+      await H.openPy('x = 1\n', 0, 0, { name: 'sw_e.py' });
+      const closed = H.writeFile('sw_not_open.py', 'y = 2\n');
+      const before = vscode.window.tabGroups.all.reduce((n, g) => n + g.tabs.length, 0);
+      for (const uri of [vscode.Uri.file(closed).toString(), 'file:///definitely/not/open.py']) {
+        const r = await s.client.request({ type: 'editor.open', uri });
+        assert.strictEqual(r.ok, false);
+        assert.strictEqual(r.error.code, 'NOT_OPEN');
+      }
+      assert.strictEqual(vscode.window.tabGroups.all.reduce((n, g) => n + g.tabs.length, 0), before, 'no tab may be opened');
+    });
+    it('closing a background tab sends a files update (the active editor is unchanged)', async () => {
+      await H.openPy('x = 1\n', 0, 0, { name: 'sw_f.py' });
+      await H.openPy('y = 2\n', 0, 0, { name: 'sw_g.py' });
+      await H.sleep(150);
+      s.client.messages.length = 0;
+      const tab = vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.label === 'sw_f.py');
+      await vscode.window.tabGroups.close(tab);
+      const m = await s.client.waitFor((x) => x.type === 'files' && x.files.every((f) => f.name !== 'sw_f.py'));
+      assert.deepStrictEqual(m.files.map((f) => f.name), ['sw_g.py']);
+    });
+    it('closing the active tab: the full context carries the new list', async () => {
+      await H.openPy('x = 1\n', 0, 0, { name: 'sw_h.py' });
+      await H.openPy('y = 2\n', 0, 0, { name: 'sw_i.py' });
+      await H.sleep(150);
+      s.client.messages.length = 0;
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      const m = await s.client.waitFor((x) => x.type === 'context' && x.context.editor && x.context.editor.fileName === 'sw_h.py');
+      assert.deepStrictEqual(m.context.files.map((f) => f.name), ['sw_h.py']);
+    });
+    it('saving a background change updates isDirty', async () => {
+      const a = await H.openPy('x = 1\n', 0, 0, { name: 'sw_j.py' });
+      await a.edit((e) => e.insert(new vscode.Position(0, 0), '#'));
+      await H.openPy('y = 2\n', 0, 0, { name: 'sw_k.py' });
+      await H.sleep(150);
+      s.client.messages.length = 0;
+      await a.document.save();
+      const m = await s.client.waitFor((x) => x.type === 'files' && x.files.some((f) => f.name === 'sw_j.py' && !f.isDirty));
+      assert.strictEqual(m.files.find((f) => f.name === 'sw_j.py').isDirty, false);
+    });
+  });
+
   describe('context publication', () => {
     it('context.request returns a full context with the active editor', async () => {
       const editor = await H.openPy('print(1)\n', 0, 0);

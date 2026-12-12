@@ -43,6 +43,12 @@ Never copy shared code. Generators, validation and insertion rules live only in 
 - `doc.changes` is sent for each change event of the active document (incremental, ranges refer
   to the text before the event, apply with `applyTextChanges`). A full `context` is sent on
   connect, on active-editor switch, on editor option change, on save, and on `context.request`.
+- Open files: `context.files` lists the files in VS Code's text tabs (`{uri, name, relativePath,
+  isDirty}`, tab order across editor groups, each uri once, at most `LIMITS.maxOpenFiles`). When a tab
+  opens, closes, moves, is renamed or changes unsaved state, a `files` message carries the new list
+  (sent only if it differs from the last list every tablet has). `editor.open {uri}` shows a file that
+  is already open in a tab, in that tab's group; any other uri -> NOT_OPEN, and nothing is opened. The
+  new active editor then arrives as a normal full `context`. Not idempotent-cached (showing twice is harmless).
 
 ## 3. Extension module interfaces (needed by tests: no `vscode` import in these files)
 
@@ -183,5 +189,11 @@ export class PythonRunner extends EventEmitter {
   panel right with tabs Structures, Statements, Edit, Run; output drawer at the bottom. Touch targets
   >= 48 px. States: connecting, unpaired, disconnected/reconnecting, no editor, not Python,
   stale (STALE_VERSION / CURSOR_MOVED -> refresh and ask to confirm again), running, error.
+- File switcher (`FileSwitcher.tsx`): the code card's file name is a button (44 px tall) that opens
+  the list of `files` laid over it (its top edge on the button's top edge, opening downwards; 56 px
+  rows: icon, name + folder, unsaved dot, check on the active file). A tap picks (on click, so scrolling
+  never picks), a press scales the row (no highlight), a tap outside closes without reaching the code,
+  arrows / Home / End / Enter / Escape work from a keyboard (with a highlight). With no `files` (older extension) the
+  name is plain text.
 - Previews come from `buildTemplate` + `renderPreview` using the editor's indent style and
   `planInsertion` for the base indent, so the preview equals what will be inserted.

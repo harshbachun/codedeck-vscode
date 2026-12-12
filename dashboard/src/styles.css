@@ -195,6 +195,93 @@ button { touch-action: manipulation; cursor: pointer; }
 .code-tool:active { background: color-mix(in srgb, #ffffff 12%, transparent); color: var(--text); }
 @media (hover: hover) and (pointer: fine) { .code-tool:hover { background: color-mix(in srgb, #ffffff 8%, transparent); color: var(--text); } }
 .code-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ------------------------------------------------------------ open-file switcher (FileSwitcher.tsx)
+   After Animate UI's Base UI Select, sized for touch. The trigger is the header's file icon + name
+   + chevron as one 44 px tall ghost button; the list is laid over it (alignItemWithTrigger), 56 px rows.
+   Touch feedback is a press scale (0.97, out in 100 ms, back in 160 ms), never a highlight. */
+.fsw-trigger {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; height: 44px;
+  margin-left: -10px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent;
+  color: inherit; font: inherit; text-align: left; -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+.fsw-trigger > svg { flex: none; }
+.fsw-trigger:active:not(:disabled) { transform: scale(0.97); color: var(--text); transition-duration: 100ms; }
+@media (hover: hover) and (pointer: fine) { .fsw-trigger:hover:not(:disabled) { background: color-mix(in srgb, #ffffff 8%, transparent); color: var(--text); } }
+.fsw-trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fsw-trigger:disabled { opacity: 1; }
+.fsw-trigger:disabled .fsw-chev { opacity: 0.4; }
+.fsw-value { position: relative; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fsw-value > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.fsw-chev { flex: none; transition: transform 200ms cubic-bezier(0.215, 0.61, 0.355, 1); }
+.fsw-trigger[aria-expanded="true"] .fsw-chev { transform: rotate(180deg); }
+/* Value swap: the old name rises 6 px into a 4 px blur and fades; the new one rises into place out of it. */
+.fsw-name-out { position: absolute; left: 0; top: 0; animation: fsw-out 400ms cubic-bezier(0.215, 0.61, 0.355, 1) forwards; pointer-events: none; }
+.fsw-name-in { animation: fsw-in 400ms cubic-bezier(0.215, 0.61, 0.355, 1); }
+@keyframes fsw-out { to { opacity: 0; transform: translateY(-6px); filter: blur(4px); } }
+@keyframes fsw-in { from { opacity: 0; transform: translateY(6px); filter: blur(4px); } }
+.fsw-error { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--err); font-size: 13px; }
+
+.fsw-scrim { position: fixed; inset: 0; z-index: 900; -webkit-tap-highlight-color: transparent; }
+.fsw-popup {
+  position: fixed; z-index: 901; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--surface); color: var(--text); border: 1px solid color-mix(in srgb, #ffffff 10%, transparent);
+  border-radius: 12px; box-shadow: 0 12px 32px -8px #000000b3, 0 4px 8px -4px #00000080;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.fsw-popup[data-phase="closing"], .fsw-scrim[data-phase="closing"] { pointer-events: none; }
+.fsw-label {
+  flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px 6px;
+  color: var(--muted); font-size: 13px; font-weight: 500;
+}
+.fsw-count {
+  min-width: 20px; padding: 0 6px; border-radius: 10px; background: color-mix(in srgb, #ffffff 10%, transparent);
+  font-size: 13px; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.fsw-list {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 6px 6px; outline: none;
+  overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch;
+}
+.fsw-highlight {
+  position: absolute; left: 6px; right: 6px; top: 0; height: 56px; border-radius: 8px; opacity: 0;
+  background: color-mix(in srgb, #ffffff 9%, transparent); pointer-events: none; will-change: transform;
+}
+.fsw-highlight { transition: opacity 150ms ease; } /* keyboard only: fades away when a finger takes over */
+.fsw-highlight[data-on="1"] { opacity: 1; }
+.fsw-item {
+  position: relative; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 10px 8px 12px;
+  border-radius: 8px; cursor: default; transition: transform 160ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+.fsw-item[data-pressed] { transform: scale(0.97); transition-duration: 100ms; }
+/* the row's icon sits on the name line, so it lands on the trigger's icon when the list opens over it */
+.fsw-icon { flex: none; align-self: flex-start; margin-top: 2.5px; color: var(--muted); }
+.fsw-item[aria-selected="true"] .fsw-icon { color: var(--text); }
+.fsw-check { margin-left: 4px; }
+.fsw-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fsw-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 21px; color: var(--text); }
+.fsw-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 17px; color: var(--muted); }
+.fsw-item[aria-selected="true"] .fsw-name { font-weight: 600; }
+.fsw-check { flex: none; color: var(--accent); }
+/* The chosen row's check draws itself (0.3 s, Motion's easeOut) while the previous one erases itself. */
+.fsw-check path {
+  stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0;
+  transition: stroke-dashoffset 300ms cubic-bezier(0, 0, 0.58, 1), opacity 300ms cubic-bezier(0, 0, 0.58, 1);
+}
+.fsw-item[aria-selected="true"] .fsw-check path { stroke-dashoffset: 0; opacity: 1; }
+.fsw-hint { flex: none; margin: 0; padding: 4px 16px 14px; color: var(--muted); font-size: 13px; }
+@media (prefers-contrast: more) {
+  .fsw-popup { border-color: var(--text); }
+  .fsw-highlight { background: color-mix(in srgb, #ffffff 16%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fsw-chev { transition: none; }
+  .fsw-name-out { animation-name: fsw-fade-out; }
+  .fsw-name-in { animation-name: fsw-fade-in; }
+  .fsw-check path { stroke-dashoffset: 0; }
+}
+@keyframes fsw-fade-out { to { opacity: 0; } }
+@keyframes fsw-fade-in { from { opacity: 0; } }
 /* Wrap: break at exactly the columns that fit (codeWrap.ts places caret and selection to match). */
 /* line-break: anywhere also lets a row start with `)` or `,` (break-all alone refuses, which would
    shift the rest of the line one column off the caret maths). */

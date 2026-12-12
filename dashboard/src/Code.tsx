@@ -253,7 +253,8 @@ export function CodeViewer({ state }: { state: AppState }) {
 
   return (
     <div className={`viewer${state.conn === 'connected' ? '' : ' dim'}${wrap ? ' wrap' : ''}`}>
-      <CodeHeader path={ed.relativePath} lines={state.lines} truncated={!!ed.truncated} wrap={wrap} onWrap={setWrap} dirty={ed.isDirty} />
+      <CodeHeader path={ed.relativePath} lines={state.lines} truncated={!!ed.truncated} wrap={wrap} onWrap={setWrap} dirty={ed.isDirty}
+        files={state.files} uri={ed.uri} workspace={state.workspace} connected={state.conn === 'connected'} />
       {!e.ok && e.ed && e.ed.languageId !== 'python' && (
         <div className="viewer-banner warn">
           Not a Python file: <b>{ed.relativePath}</b> (language: {ed.languageId}). Structures and statements are disabled.

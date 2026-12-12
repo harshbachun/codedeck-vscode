@@ -7,6 +7,25 @@ tags: [tablet-companion, changelog]
 The single history of this project, newest first. Back to [Home](../Home.md). Details live in the
 [README](../README.md); the protocol is in the [Contract](CONTRACT.md).
 
+## 2026-12-12 (unreleased: switch between open files)
+
+- **Tap the file name to switch files.** The code card's file name is now a button with a chevron. It opens a list of the files open in VS Code's tabs, and tapping one shows it in VS Code and on the tablet. Each 56 px row shows a file icon, the name, its folder and an unsaved dot, with a check on the current file. A tap outside closes the list without moving the cursor in the code underneath. A keyboard works too (arrows, Home, End, Enter, Escape). With one file open, the list says to open more in VS Code.
+- **The list opens over the file name** (after Animate UI's Base UI Select, built in-house with no new dependencies, `dashboard/src/FileSwitcher.tsx`):
+  - The list's top edge sits on the top edge of the file-name button, covering the name, and the list opens downwards. Its file icons line up with the button's icon (within 0.3 px in the preview, for every file).
+  - When the room below is too short, the list ends 12 px above the bottom edge, its rows scroll and the current file is scrolled into view. It only moves up when not even 200 px fit below (`placeOverTrigger` in `fileSwitch.ts`).
+  - It only fades (100 ms in, 220 ms out), and the rows come in 33 ms apart out of an 8 px slide and a 4 px blur.
+  - The new check draws itself while the old one erases, and the list holds 250 ms before closing.
+  - The file name on the button swaps once the list has faded to about 30 % (the old name rises out, the new one rises in), so the change is seen.
+  - Reopening mid-close carries on from where it is. Reduced motion only fades.
+- **Touch feedback is a press scale, not a highlight.** A pressed row or the file-name button scales to 0.97 (100 ms down, 160 ms back) and a scroll cancels it. The gliding highlight (spring stiffness 500, damping 40) only appears for an attached keyboard (arrows, Home, End, Enter, Escape).
+- **Protocol:** `context.files` and a `files` message carry the open tabs (`{uri, name, relativePath, isDirty}`). `editor.open {uri}` shows a tab that is already open; any other file gets NOT_OPEN, and the tablet can never open a file by itself. The simulator has six files open (the sample workspace plus the fixtures), each with its own text, cursor and undo history.
+- **Checks:**
+  - Typecheck clean.
+  - Vitest 671/671 (placement maths: on the trigger's top, long lists, the bottom edge).
+  - VS Code integration tests 72/72, including 5 new ones: listing tabs and unsaved state, switching, NOT_OPEN opening nothing, closing background and active tabs, and saving.
+  - In the A9+ preview: 24/24 scripted switches landed on the right file, the list's top sat on the button's top for every file, 5/5 reopens mid-close, and unsaved edits kept across switches. A real tap shows no highlight, a press scales the row to 0.97, and the keyboard still highlights.
+  - Not tried on the tablet.
+
 ## 2026-12-10 (v0.1.1)
 
 - **The output sheet moves with `transform`, not `height`.** It now lies over the bottom of the screen and slides; the code and tab panels resize underneath it once per move instead of on every frame (animation-performance).

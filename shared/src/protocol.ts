@@ -29,6 +29,8 @@ export const LIMITS = {
   heartbeatMs: 10_000,
   idempotencyCacheSize: 100,
   maxRunOutputBytes: 1_000_000,
+  /** Open files listed for the switcher (VS Code's text tabs, first ones kept). */
+  maxOpenFiles: 100,
 } as const;
 
 // ---------------------------------------------------------------- shared shapes
@@ -115,12 +117,24 @@ export interface PaintMessage {
 
 export const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
 
+/** One file open in a VS Code text tab (listed once, even when open in several editor groups). */
+export interface OpenFile {
+  uri: string;
+  /** The tab's label, normally the file name. */
+  name: string;
+  /** Path relative to the workspace folder, or the full path if outside it. */
+  relativePath: string;
+  isDirty: boolean;
+}
+
 export interface EditorContext {
   workspace: string | null;
   editor: EditorInfo | null;
   run: RunInfo | null;
   /** Active VS Code theme colours; absent or null when they could not be read. */
   theme?: CodeTheme | null;
+  /** Files open in VS Code's text tabs, in tab order (absent from older extensions). */
+  files?: OpenFile[];
 }
 
 /** One VS Code content change. Ranges refer to the document BEFORE this event. */
@@ -136,7 +150,7 @@ export type ErrorCode =
   | 'UNAUTHORIZED' | 'INVALID_MESSAGE' | 'UNKNOWN_TYPE' | 'TOO_LARGE' | 'RATE_LIMITED'
   | 'NO_EDITOR' | 'NOT_PYTHON' | 'WRONG_DOCUMENT' | 'STALE_VERSION' | 'CURSOR_MOVED'
   | 'INVALID_PARAMS' | 'EDIT_FAILED' | 'SAVE_FAILED' | 'UNTITLED' | 'OUTSIDE_WORKSPACE'
-  | 'ALREADY_RUNNING' | 'NOT_RUNNING' | 'NO_INTERPRETER' | 'INTERNAL';
+  | 'ALREADY_RUNNING' | 'NOT_RUNNING' | 'NO_INTERPRETER' | 'NOT_OPEN' | 'INTERNAL';
 
 export interface ProtocolError { code: ErrorCode; message: string }
 
@@ -150,6 +164,8 @@ export type ClientMessage =
   | { type: 'edit.insertLine'; reqId: string; target: EditTarget; text: string }
   | { type: 'edit.command'; reqId: string; target: DocTarget; command: EditCommand }
   | { type: 'cursor.set'; reqId: string; target: DocTarget; line: number }
+  /** Shows a file that is already open in a VS Code tab (never opens a new one). */
+  | { type: 'editor.open'; reqId: string; uri: string }
   | { type: 'run.start'; reqId: string; target: { uri: string } }
   | { type: 'run.stdin'; reqId: string; runId: string; text: string }
   | { type: 'run.stop'; reqId: string; runId: string };
@@ -173,6 +189,8 @@ export type ServerMessage =
   | { type: 'doc.changes'; uri: string; version: number; isDirty: boolean; changes: TextChange[] }
   | { type: 'cursor'; uri: string; line: number; character: number; anchorLine?: number; anchorCharacter?: number }
   | { type: 'view'; uri: string; topLine: number }
+  /** The open files changed (a tab opened, closed, moved, or its unsaved state changed). */
+  | { type: 'files'; files: OpenFile[] }
   | PaintMessage
   | { type: 'result'; reqId: string; ok: true; data?: ResultData }
   | { type: 'result'; reqId: string; ok: false; error: ProtocolError }
@@ -321,6 +339,10 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (!target || !isInt(v.line)) return bad('target');
       return { ok: true, value: { type: 'cursor.set', reqId: v.reqId, target, line: v.line } };
     }
+    case 'editor.open':
+      if (!hasOnly(v, ['type', 'reqId', 'uri']) || !isReqId(v.reqId)) return bad('reqId');
+      if (!isStr(v.uri, LIMITS.maxUriLength) || v.uri.length === 0) return bad('uri');
+      return { ok: true, value: { type: 'editor.open', reqId: v.reqId, uri: v.uri } };
     case 'run.start': {
       if (!hasOnly(v, ['type', 'reqId', 'target']) || !isReqId(v.reqId)) return bad('reqId');
       const t = v.target;
